@@ -82,7 +82,7 @@ func _toggle_play() -> void:
 	_playing = not _playing
 	_play_button.text = "Stop" if _playing else "Play"
 	if _playing:
-		var pattern_beats := float(_roll.bars * _roll.beats_per_bar)
+		var pattern_beats := _roll.usable_beats if _roll.usable_beats > 0.0 else float(_roll.bars * _roll.beats_per_bar) # only up to the end of the clip, not the whole last bar
 		var seconds_per_beat := 60.0 / _project.bpm
 		var instrument := _clip.instrument if _clip != null else "piano"
 		var transpose: int = _clip.transpose if _clip != null else 0

@@ -19,6 +19,7 @@ var _dark_theme: Theme
 var _light_theme: Theme # built the first time it's turned on
 var _piano_window: PianoRollWindow # made the first time an instrument clip is opened, then reused
 var _open_note_clip: NoteClipData # clip the piano roll is showing
+var _piano_roll: PianoRoll # the roll inside _piano_window
 var _import_dialog: FileDialog # made the first time Import Audio is pressed, then reused
 
 
@@ -164,10 +165,25 @@ func _on_open_clip_requested(clip: ClipData) -> void:
 		_piano_window.force_native = true
 		add_child(_piano_window)
 		# the roll edits notes in place without telling the clip, so tell it so the preview redraws
-		var roll: PianoRoll = _piano_window.find_child("PianoRoll")
-		roll.notes_changed.connect(func() -> void: _open_note_clip.emit_changed())
+		_piano_roll = _piano_window.find_child("PianoRoll")
+		_piano_roll.notes_changed.connect(func() -> void: _open_note_clip.emit_changed())
+	# stop following the last clip, or trimming it would still move the roll
+	if _open_note_clip and _open_note_clip.changed.is_connected(_fit_roll_to_clip):
+		_open_note_clip.changed.disconnect(_fit_roll_to_clip)
 	_open_note_clip = note_clip
+	_open_note_clip.changed.connect(_fit_roll_to_clip)
 	_piano_window.open_clip(note_clip)
+
+
+## the clip got trimmed on the timeline with the roll open, so move where the roll shades off.
+## same math the roll window does when it opens a clip
+func _fit_roll_to_clip() -> void:
+	var beats := _open_note_clip.length / (60.0 / Session.project.bpm)
+	if is_equal_approx(beats, _piano_roll.usable_beats):
+		return # something else changed (like the notes), length is the same
+	_piano_roll.usable_beats = beats
+	_piano_roll.bars = maxi(1, ceili(beats / _piano_roll.beats_per_bar))
+	_piano_roll.queue_redraw()
 
 
 ## opens the file picker. picking a file hands its path to Session.import_audio
