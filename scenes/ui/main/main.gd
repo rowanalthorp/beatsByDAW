@@ -18,6 +18,7 @@ const PIANO_ROLL_WINDOW := preload("res://scenes/piano_roll/piano_roll_window.ts
 var _dark_theme: Theme
 var _light_theme: Theme # built the first time it's turned on
 var _piano_window: PianoRollWindow # made the first time an instrument clip is opened, then reused
+var _open_note_clip: NoteClipData # clip the piano roll is showing
 var _import_dialog: FileDialog # made the first time Import Audio is pressed, then reused
 
 
@@ -162,6 +163,10 @@ func _on_open_clip_requested(clip: ClipData) -> void:
 		# its own real OS window instead of being drawn inside the main one, so it can go anywhere on screen
 		_piano_window.force_native = true
 		add_child(_piano_window)
+		# the roll edits notes in place without telling the clip, so tell it so the preview redraws
+		var roll: PianoRoll = _piano_window.find_child("PianoRoll")
+		roll.notes_changed.connect(func() -> void: _open_note_clip.emit_changed())
+	_open_note_clip = note_clip
 	_piano_window.open_clip(note_clip)
 
 

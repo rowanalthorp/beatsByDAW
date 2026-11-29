@@ -8,6 +8,7 @@ const EDGE_GRAB := 6.0 # px in from each edge that grabs the edge (trim) instead
 const MIN_CLIP_WIDTH := 20.0 # px. trimming stops here, any thinner and the clip is too hard to grab again
 const WAVEFORM_TOP := 22.0 # px. waveform starts under the clip name
 const WAVEFORM_BOTTOM_GAP := 2.0 # px under the waveform
+const MAX_NOTE_HEIGHT := 8.0 # px. so a clip with only a few pitches doesnt get huge blocks
 
 var clip: ClipData
 
@@ -48,6 +49,7 @@ func _gui_input(event: InputEvent) -> void:
 ## (white got lost against the white lanes in light mode)
 func _draw() -> void:
 	_draw_waveform() # first so the outline goes on top of it
+	_draw_notes()
 	if Session.selected_clip == clip:
 		var outline_colour := get_theme_color(&"font_color", &"Label")
 		# a dark outline (light mode) blends into the blue clip, so it needs to be thicker to look
@@ -63,6 +65,7 @@ func setup(new_clip: ClipData) -> void:
 	Session.view_changed.connect(_refresh) # zoom or scroll changed, so move/resize the block
 	Session.selection_changed.connect(queue_redraw) # outline on/off
 	get_parent_control().resized.connect(queue_redraw) # window resized, different amount of waveform on screen
+	Session.project.changed.connect(queue_redraw) # tempo changed, notes are in beats so they move
 	_refresh()
 
 
@@ -146,3 +149,35 @@ func _mode_at(x: float) -> DragMode:
 	if x > size.x - edge:
 		return DragMode.TRIM_RIGHT
 	return DragMode.MOVE
+
+
+## tiny piano roll of the notes, like fl studio. lowest note at the bottom, highest at the top
+func _draw_notes() -> void:
+	var note_clip := clip as NoteClipData
+	if note_clip == null or note_clip.notes.is_empty():
+		return
+	var lowest := 127
+	var highest := 0
+	for note: Dictionary in note_clip.notes:
+		lowest = mini(lowest, int(note.pitch))
+		highest = maxi(highest, int(note.pitch))
+	var rows := highest - lowest + 1
+	var area_height := size.y - WAVEFORM_TOP - WAVEFORM_BOTTOM_GAP # same space as the waveform
+	# the window scales everything up, so a row of 2.4 px could land on 2 or 3 real pixels and notes
+	# looked different sizes. so work in real screen pixels and keep every row a whole number of them
+	var screen_scale := get_viewport().get_final_transform().get_scale().y * get_global_transform_with_canvas().get_scale().y
+	var row_pixels := clampi(floori(area_height * screen_scale / rows), 1, floori(MAX_NOTE_HEIGHT * screen_scale))
+	var note_pixels := maxi(row_pixels - 1, 1) # 1 px gap between rows if theres room
+	var row_height := row_pixels / screen_scale # back to the clips own units
+	var note_height := note_pixels / screen_scale
+	var top := WAVEFORM_TOP + (area_height - row_height * rows) / 2.0 # centered if rows dont fill it
+	var px_per_beat := 60.0 / Session.project.bpm * Session.pixels_per_second
+	var colour := (get_theme_stylebox(&"panel") as StyleBoxFlat).bg_color.lightened(0.6) # same as the waveform
+	for note: Dictionary in note_clip.notes:
+		var x: float = note.start * px_per_beat
+		if x >= size.x:
+			continue # hidden by a right trim
+		var width := minf(note.length * px_per_beat, size.x - x) # cut off at the right edge
+		var y := top + (highest - int(note.pitch)) * row_height
+		# minus 1 so notes next to each other dont merge
+		draw_rect(Rect2(x, y, maxf(width - 1.0, 1.0), note_height), colour)
