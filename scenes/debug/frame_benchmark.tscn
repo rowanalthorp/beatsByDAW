@@ -1,0 +1,6 @@
+[gd_scene format=3 uid="uid://cia08kwq6t3w7"]
+
+[ext_resource type="Script" uid="uid://d4j4pra0hukqo" path="res://scenes/debug/frame_benchmark.gd" id="1_kck4o"]
+
+[node name="FrameBenchmark" type="Node" unique_id=633651214]
+script = ExtResource("1_kck4o")
