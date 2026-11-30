@@ -24,9 +24,12 @@ class TrackChannel {
         bool is_finished() const;
         float get_volume() const { return volume; }
         void set_volume(float value);
+        float get_pan() const { return pan; }
+        void set_pan(float value);
 
     private:
         int id;
         std::vector<std::unique_ptr<AudioClip>> clips;
         float volume = 1.0;
+        float pan = 0.0;
 };

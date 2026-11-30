@@ -36,16 +36,25 @@ namespace godot {
                 const String &fp,
                 double timeline_start_seconds,
                 double source_offset_seconds = 0.0,
-                double duration_seconds = -1.0
+                double duration_seconds = -1.0,
+                bool reversed = false,
+                double fade_in_seconds = 0.0,
+                double fade_out_seconds = 0.0
             ); // Note: if duration_seconds is -1, it will play to the end of the source file.
             bool add_audio_clip_to_track(
                 int track_id,
                 const String &fp,
                 double timeline_start_seconds,
                 double source_offset_seconds = 0.0,
-                double duration_seconds = -1.0
+                double duration_seconds = -1.0,
+                bool reversed = false,
+                double fade_in_seconds = 0.0,
+                double fade_out_seconds = 0.0
             );
             bool set_track_volume(int track_id, float volume);
+            bool set_track_pan(int track_id, float pan);
+            void set_master_volume(float volume);
+            int export_wav(const String &path, double duration_seconds);
             int start_audio_sources();
 
         private:
@@ -53,7 +62,10 @@ namespace godot {
                 const String &path,
                 double timeline_start_seconds,
                 double source_offset_seconds,
-                double duration_seconds
+                double duration_seconds,
+                bool reversed,
+                double fade_in_seconds,
+                double fade_out_seconds
             );
             TrackChannel *find_track(int track_id) const;
     };
