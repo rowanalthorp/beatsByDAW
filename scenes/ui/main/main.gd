@@ -10,8 +10,7 @@ const SHORTCUT_ACTIONS: Array[StringName] = [
 	&"play_pause", &"go_to_start", &"go_to_end",
 	&"delete_selected", &"zoom_in", &"zoom_out",
 	&"zoom_fit", &"split", &"copy", &"cut", &"paste",
-	&"duplicate",
-	&"redo", &"undo" # redo first, or ctrl+shift+z gets caught as ctrl+z
+	&"duplicate", &"redo", &"undo", &"save", &"open"
 ]
 const PIANO_ROLL_WINDOW := preload("res://scenes/piano_roll/piano_roll_window.tscn")
 
@@ -21,6 +20,8 @@ var _piano_window: PianoRollWindow # made the first time an instrument clip is o
 var _open_note_clip: NoteClipData # clip the piano roll is showing
 var _piano_roll: PianoRoll # the roll inside _piano_window
 var _import_dialog: FileDialog # made the first time Import Audio is pressed, then reused
+var _project_dialog: FileDialog # open and save share one, made the first time either is used
+var _project_path := "" # where the project was last opened or saved, so save doesnt ask every time
 
 
 func _ready() -> void:
@@ -88,6 +89,13 @@ func _on_shortcut(action: StringName) -> void:
 			Session.undo()
 		&"redo":
 			Session.redo()
+		&"save":
+			if _project_path.is_empty():
+				_show_project_dialog(FileDialog.FILE_MODE_SAVE_FILE)
+			else:
+				_save_project(_project_path)
+		&"open":
+			_show_project_dialog(FileDialog.FILE_MODE_OPEN_FILE)
 		_:
 			print("Shortcut: ", action) # catch everything with no handler
 
@@ -95,6 +103,13 @@ func _on_shortcut(action: StringName) -> void:
 ## only Import Audio does something so far, the rest come with save/load and export
 func _on_file_menu_id_pressed(id: int) -> void:
 	match id:
+		FileMenuId.OPEN:
+			_show_project_dialog(FileDialog.FILE_MODE_OPEN_FILE)
+		FileMenuId.SAVE:
+			if _project_path.is_empty():
+				_show_project_dialog(FileDialog.FILE_MODE_SAVE_FILE)
+			else:
+				_save_project(_project_path)
 		FileMenuId.IMPORT_AUDIO:
 			Session.request_import()
 
@@ -197,3 +212,35 @@ func _on_import_requested() -> void:
 		_import_dialog.file_selected.connect(Session.import_audio)
 		add_child(_import_dialog)
 	_import_dialog.popup_file_dialog()
+
+
+## the open/save picker. same setup as the import one, just for project files
+func _show_project_dialog(mode: FileDialog.FileMode) -> void:
+	if _project_dialog == null:
+		_project_dialog = FileDialog.new()
+		_project_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_project_dialog.filters = ["*.%s ; beatsByDAW Projects" % ProjectFile.EXTENSION]
+		_project_dialog.use_native_dialog = true
+		_project_dialog.file_selected.connect(_on_project_file_selected)
+		add_child(_project_dialog)
+	_project_dialog.file_mode = mode
+	_project_dialog.popup_file_dialog()
+
+
+func _on_project_file_selected(path: String) -> void:
+	if _project_dialog.file_mode == FileDialog.FILE_MODE_SAVE_FILE:
+		_save_project(path)
+		return
+	var project := ProjectFile.load_file(path)
+	if project == null:
+		push_error("couldnt open project: " + path)
+		return
+	_project_path = path
+	Session.open_project(project)
+
+
+func _save_project(path: String) -> void:
+	if path.get_extension() != ProjectFile.EXTENSION:
+		path += "." + ProjectFile.EXTENSION # windows doesnt always add it
+	if ProjectFile.save(Session.project, path) == OK:
+		_project_path = path
