@@ -228,6 +228,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(50, 50)
 layout_mode = 2
 tooltip_text = "Export"
+focus_mode = 0
 theme_override_constants/icon_max_width = 25
 icon = ExtResource("20_ajbqv")
 icon_alignment = 1

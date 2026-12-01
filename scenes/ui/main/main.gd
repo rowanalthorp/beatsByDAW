@@ -261,8 +261,6 @@ func _on_project_file_selected(path: String) -> void:
 
 
 func _save_project(path: String) -> void:
-	if path.get_extension() != ProjectFile.EXTENSION:
-		path += "." + ProjectFile.EXTENSION # windows doesnt always add it
 	var worked := ProjectFile.save(Session.project, path) == OK
 	if worked:
 		_project_path = path
