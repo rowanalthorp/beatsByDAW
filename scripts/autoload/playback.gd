@@ -71,7 +71,7 @@ func _on_seeked(_seconds: float) -> void:
 
 
 ## everything about the song the engine cares about: the tempo (instrument clips are rendered at it),
-## then for each track that can be heard its volume and its clips with where they sit. no files get
+## then for each track that can be heard its volume, pan and clips with where they sit. no files get
 ## loaded or rendered here since it runs every frame. clips are compared as objects, so the
 ## start/offset/length next to each one are what catches a clip being moved or trimmed
 func _mix() -> Array:
@@ -84,7 +84,7 @@ func _mix() -> Array:
 		var clips: Array = []
 		for clip: ClipData in track.clips:
 			clips.append([clip, clip.start, clip.offset, clip.length])
-		mix.append([track.volume_db, clips])
+		mix.append([track.volume_db, track.pan, clips])
 	return mix
 
 
@@ -100,7 +100,8 @@ func _rebuild() -> void:
 		var track_id: int = _engine.add_track()
 		# the engine takes volume as a plain multiplier (1 = unchanged), not dB
 		_engine.set_track_volume(track_id, db_to_linear(heard[0]))
-		for part: Array in heard[1]:
+		_engine.set_track_pan(track_id, heard[1])
+		for part: Array in heard[2]:
 			var clip: ClipData = part[0]
 			var path := _sound_file(clip)
 			if path.is_empty():
