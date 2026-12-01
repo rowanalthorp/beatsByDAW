@@ -51,6 +51,17 @@ text = "00:00.000"
 layout_mode = 2
 size_flags_horizontal = 3
 
+[node name="SaveLabel" type="Label" parent="Hbox/RightSpacer" unique_id=1818305386]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+horizontal_alignment = 2
+vertical_alignment = 1
+
 [node name="StateLabel" type="Label" parent="Hbox" unique_id=1970744916]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 0)

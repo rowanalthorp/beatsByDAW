@@ -2,7 +2,7 @@ extends PanelContainer
 ## bottom bar: tempo, snap, the playback time and play state
 
 var _project: ProjectData # the project whose changed signal is connected
-
+var _save_fade: Tween # fades out the save message
 
 func _ready() -> void:
 	Transport.position_changed.connect(_on_position_changed)
@@ -16,6 +16,17 @@ func _ready() -> void:
 	_on_position_changed(Transport.position)
 	_on_project_changed(Session.project)
 	Session.snap_to_beat = %SnapCheck.button_pressed # start matching however the box is set in the scene
+
+
+## says if the save worked, then fades out. a failed one stays up longer so you dont miss it
+func show_save_result(worked: bool) -> void:
+	if _save_fade:
+		_save_fade.kill() # saved again before the last message was gone
+	%SaveLabel.text = "Saved" if worked else "Save failed"
+	%SaveLabel.modulate.a = 1.0
+	_save_fade = create_tween()
+	_save_fade.tween_interval(1.5 if worked else 5.0)
+	_save_fade.tween_property(%SaveLabel, "modulate:a", 0.0, 0.5)
 
 
 ## shows minutes:seconds.milliseconds, like 01:05.250.
