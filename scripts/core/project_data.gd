@@ -11,6 +11,11 @@ signal track_removed(track: TrackData)
 		bpm = clampf(value, 20.0, 300.0)
 		emit_changed()
 @export var beats_per_bar: int = 4
+## volume of the whole song, on top of each tracks own volume
+@export_range(-60.0, 6.0) var master_volume_db: float = 0.0:
+	set(value):
+		master_volume_db = value
+		emit_changed()
 @export var tracks: Array[TrackData] = []
 
 

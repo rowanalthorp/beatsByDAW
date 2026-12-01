@@ -353,7 +353,7 @@ func snapshot() -> Dictionary:
 			effects = track.effects.duplicate(),
 			clips = clips,
 		})
-	return {bpm = project.bpm, tracks = tracks}
+	return {bpm = project.bpm, master_volume_db = project.master_volume_db, tracks = tracks}
 
 
 ## saves one undo step from before to now, skipped if nothing changed. merge squashes a slider drag into one step
@@ -380,6 +380,7 @@ func _clip_snapshot(clip: ClipData) -> Dictionary:
 ## puts the song back the way it was in a snapshot()
 func _restore(saved: Dictionary) -> void:
 	project.bpm = saved.bpm
+	project.master_volume_db = saved.master_volume_db
 	var saved_tracks: Array[TrackData] = []
 	for values: Dictionary in saved.tracks:
 		saved_tracks.append(values.track)

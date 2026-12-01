@@ -71,14 +71,14 @@ func _on_seeked(_seconds: float) -> void:
 		_rebuild()
 
 
-## everything about the song the engine cares about: the tempo (instrument clips are rendered at it),
-## then for each track that can be heard its volume, pan and clips with where they sit. no files get
+## everything about the song the engine cares about: the tempo (instrument clips are rendered at it), master
+## volume, then for each track that can be heard its volume, pan and clips with where they sit. no files get
 ## loaded or rendered here since it runs every frame. clips are compared as objects, so the
 ## start/offset/length next to each one are what catches a clip being moved or trimmed
 func _mix() -> Array:
 	# solo on any track means only the soloed tracks get heard
 	var any_solo := Session.project.tracks.any(func(track: TrackData) -> bool: return track.solo)
-	var mix: Array = [Session.project.bpm]
+	var mix: Array = [Session.project.bpm, Session.project.master_volume_db]
 	for track: TrackData in Session.project.tracks:
 		if track.muted or (any_solo and not track.solo):
 			continue # tracks that can't be heard just don't get handed to the engine
@@ -121,7 +121,8 @@ func export_wav(path: String) -> bool:
 func _load_song(mix: Array) -> bool:
 	_clips_added = 0
 	var all_loaded := true
-	for heard: Array in mix.slice(1): # slice skips the tempo at the front
+	_engine.set_master_volume(db_to_linear(mix[1]))
+	for heard: Array in mix.slice(2): # slice skips the tempo and master volume
 		var track_id: int = _engine.add_track()
 		# the engine takes volume as a plain multiplier (1 = unchanged), not dB
 		_engine.set_track_volume(track_id, db_to_linear(heard[0]))

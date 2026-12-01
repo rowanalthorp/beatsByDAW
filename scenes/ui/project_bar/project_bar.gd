@@ -1,5 +1,5 @@
 extends PanelContainer
-## bottom bar: tempo, snap, the playback time and play state
+## bottom bar: tempo, snap, the playback time, master volume and play state
 
 var _project: ProjectData # the project whose changed signal is connected
 var _save_fade: Tween # fades out the save message
@@ -12,6 +12,7 @@ func _ready() -> void:
 	# enter in the tempo box drops focus, same as the track name box, so shortcuts work again
 	%TempoSpin.get_line_edit().text_submitted.connect(_on_tempo_submitted)
 	%SnapCheck.toggled.connect(_on_snap_toggled)
+	%MasterSlider.value_changed.connect(_on_master_volume_changed)
 
 	_on_position_changed(Transport.position)
 	_on_project_changed(Session.project)
@@ -51,15 +52,16 @@ func _update_state() -> void:
 ## same swap as timeline.gd and ruler.gd: stop listening to the old project, listen to the new one
 func _on_project_changed(project: ProjectData) -> void:
 	if _project:
-		_project.changed.disconnect(_show_tempo)
+		_project.changed.disconnect(_show_settings)
 	_project = project
-	_project.changed.connect(_show_tempo) # bpm changed somewhere else (like the piano roll), so update the box
-	_show_tempo()
+	_project.changed.connect(_show_settings) # changed somewhere else (like undo or the piano roll)
+	_show_settings()
 
 
-func _show_tempo() -> void:
-	# no_signal so filling in the box doesnt fire value_changed and set the bpm all over again
+func _show_settings() -> void:
+	# no_signal so filling these in doesnt fire value_changed and set them all over again
 	%TempoSpin.set_value_no_signal(_project.bpm)
+	%MasterSlider.set_value_no_signal(db_to_linear(_project.master_volume_db))
 
 
 ## typing in the box sets the song tempo. the ruler already redraws on project.changed so it follows on its own
@@ -73,6 +75,13 @@ func _on_tempo_changed(value: float) -> void:
 
 func _on_tempo_submitted(_text: String) -> void:
 	%TempoSpin.get_line_edit().release_focus()
+
+
+## same as the track volume sliders: plain volume on the slider, dB in the project, stops at -60
+func _on_master_volume_changed(value: float) -> void:
+	var before := Session.snapshot()
+	_project.master_volume_db = maxf(linear_to_db(value), -60.0)
+	Session.save_undo_step("Change Master Volume", before, true) # true = one step per slider drag
 
 
 func _on_snap_toggled(on: bool) -> void:

@@ -62,6 +62,23 @@ grow_vertical = 2
 horizontal_alignment = 2
 vertical_alignment = 1
 
+[node name="MasterSeparator" type="VSeparator" parent="Hbox" unique_id=938644097]
+layout_mode = 2
+
+[node name="MasterLabel" type="Label" parent="Hbox" unique_id=1280993226]
+unique_name_in_owner = true
+layout_mode = 2
+text = "Master"
+
+[node name="MasterSlider" type="HSlider" parent="Hbox" unique_id=755541373]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+size_flags_vertical = 4
+max_value = 2.0
+step = 0.01
+value = 1.0
+
 [node name="StateLabel" type="Label" parent="Hbox" unique_id=1970744916]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 0)
