@@ -3,6 +3,7 @@
 #include <miniaudio.h>
 #include "mixer_core.h"
 #include <atomic>
+#include <string>
 
 // NOTE: ma_resutl is miniaudios restult/status type
 class AudioDevice {
@@ -16,6 +17,9 @@ public:
     void add_track(TrackChannel *track);
     void clear_tracks();
     bool set_track_volume(int track_id, float volume);
+    bool set_track_pan(int track_id, float pan);
+    void set_master_volume(float volume);
+    ma_result render_to_wav(const std::string &path, ma_uint64 frame_count);
     ma_result start();
     ma_result stop();
     ma_result pause();

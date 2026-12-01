@@ -9,7 +9,10 @@ class AudioClip {
             std::unique_ptr<AudioDecoder> decoder,
             ma_uint64 timeline_start_frame,
             ma_uint64 source_offset_frame,
-            ma_uint64 duration_frames
+            ma_uint64 duration_frames,
+            bool reversed,
+            ma_uint64 fade_in_frames,
+            ma_uint64 fade_out_frames
         );
         ~AudioClip();
         ma_uint64 get_timeline_start_frame() const { return timeline_start_frame; }
@@ -31,6 +34,16 @@ class AudioClip {
         ma_uint64 timeline_start_frame;
         ma_uint64 source_offset_frame;
         ma_uint64 duration_frames;
+        bool reversed;
+        ma_uint64 fade_in_frames;
+        ma_uint64 fade_out_frames;
         ma_uint64 position_frames = 0;
         bool finished = false;
+
+        ma_uint64 read_reversed_frames(
+            float *buffer,
+            ma_uint64 source_frame,
+            ma_uint64 frame_count,
+            ma_uint32 channels
+        );
 };

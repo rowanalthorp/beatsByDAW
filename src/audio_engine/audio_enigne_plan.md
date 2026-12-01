@@ -41,7 +41,10 @@ bool AudioEngine::add_audio_clip_to_track(
     const String &path,
     double timeline_start_seconds,
     double source_offset_seconds = 0.0,
-    double duration_seconds = -1.0
+    double duration_seconds = -1.0,
+    bool reversed = false,
+    double fade_in_seconds = 0.0,
+    double fade_out_seconds = 0.0
 )
 - adds a clip to an existing track and returns whether it succeeded
 
@@ -49,16 +52,30 @@ int AudioEngine::add_audio_clip(
     const String &path,
     double timeline_start_seconds,
     double source_offset_seconds = 0.0,
-    double duration_seconds = -1.0
+    double duration_seconds = -1.0,
+    bool reversed = false,
+    double fade_in_seconds = 0.0,
+    double fade_out_seconds = 0.0
 )
 - param 1: takes in the path for the wav
 - param 2: second you want to add the audio clip at in the playing
 - param 3: offset into the source file; defaults to its beginning
 - param 4: clip duration; -1 plays from the offset through end of file
+- param 5: reverses the clip; requires a finite duration
+- params 6-7: fade-in and fade-out lengths in seconds
 
 bool AudioEngine::set_track_volume(int track_id, float volume)
 - param 1: which source's id you want this to apply to
 - param 2: what volume you wuold like to change to
+
+bool AudioEngine::set_track_pan(int track_id, float pan)
+- pan ranges from -1 (left) to 1 (right)
+
+void AudioEngine::set_master_volume(float volume)
+- volume is a linear multiplier
+
+int AudioEngine::export_wav(const String &path, double duration_seconds)
+- renders the current mix to a 48 kHz stereo WAV file
 
 int AudioEngine::start_audio_sources()
 ```
