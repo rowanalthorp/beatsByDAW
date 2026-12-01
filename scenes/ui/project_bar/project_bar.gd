@@ -18,11 +18,11 @@ func _ready() -> void:
 	Session.snap_to_beat = %SnapCheck.button_pressed # start matching however the box is set in the scene
 
 
-## says if the save worked, then fades out. a failed one stays up longer so you dont miss it
-func show_save_result(worked: bool) -> void:
+## shows a message like "Saved", then fades it out. a failed one stays up longer so you dont miss it
+func show_result(message: String, worked: bool) -> void:
 	if _save_fade:
-		_save_fade.kill() # saved again before the last message was gone
-	%SaveLabel.text = "Saved" if worked else "Save failed"
+		_save_fade.kill() # the last message was still showing
+	%SaveLabel.text = message
 	%SaveLabel.modulate.a = 1.0
 	_save_fade = create_tween()
 	_save_fade.tween_interval(1.5 if worked else 5.0)

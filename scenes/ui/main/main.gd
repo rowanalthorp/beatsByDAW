@@ -20,6 +20,7 @@ var _piano_window: PianoRollWindow # made the first time an instrument clip is o
 var _open_note_clip: NoteClipData # clip the piano roll is showing
 var _piano_roll: PianoRoll # the roll inside _piano_window
 var _import_dialog: FileDialog # made the first time Import Audio is pressed, then reused
+var _export_dialog: FileDialog # made the first time Export is pressed, then reused
 var _project_dialog: FileDialog # open and save share one, made the first time either is used
 var _project_path := "" # where the project was last opened or saved, so save doesnt ask every time
 
@@ -30,6 +31,7 @@ func _ready() -> void:
 
 	Session.open_clip_requested.connect(_on_open_clip_requested)
 	Session.import_requested.connect(_on_import_requested)
+	Session.export_requested.connect(_on_export_requested)
 	%File.id_pressed.connect(_on_file_menu_id_pressed)
 	%Edit.id_pressed.connect(_on_edit_menu_id_pressed)
 	Session.history.version_changed.connect(_update_edit_menu) # an edit, undo or redo happened
@@ -100,7 +102,7 @@ func _on_shortcut(action: StringName) -> void:
 			print("Shortcut: ", action) # catch everything with no handler
 
 
-## only Import Audio does something so far, the rest come with save/load and export
+## New doesnt do anything yet
 func _on_file_menu_id_pressed(id: int) -> void:
 	match id:
 		FileMenuId.OPEN:
@@ -112,6 +114,8 @@ func _on_file_menu_id_pressed(id: int) -> void:
 				_save_project(_project_path)
 		FileMenuId.IMPORT_AUDIO:
 			Session.request_import()
+		FileMenuId.EXPORT:
+			Session.request_export()
 
 
 func _on_edit_menu_id_pressed(id: int) -> void:
@@ -214,6 +218,23 @@ func _on_import_requested() -> void:
 	_import_dialog.popup_file_dialog()
 
 
+## picks where the exported wav goes
+func _on_export_requested() -> void:
+	if _export_dialog == null:
+		_export_dialog = FileDialog.new()
+		_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_export_dialog.filters = ["*.wav ; WAV Audio"]
+		_export_dialog.use_native_dialog = true
+		_export_dialog.file_selected.connect(_on_export_file_selected)
+		add_child(_export_dialog)
+	_export_dialog.popup_file_dialog()
+
+
+func _on_export_file_selected(path: String) -> void:
+	var worked := Playback.export_wav(path)
+	%ProjectBar.show_result("Exported" if worked else "Export failed", worked)
+
 ## the open/save picker. same setup as the import one, just for project files
 func _show_project_dialog(mode: FileDialog.FileMode) -> void:
 	if _project_dialog == null:
@@ -245,4 +266,4 @@ func _save_project(path: String) -> void:
 	var worked := ProjectFile.save(Session.project, path) == OK
 	if worked:
 		_project_path = path
-	%ProjectBar.show_save_result(worked)
+	%ProjectBar.show_result("Saved" if worked else "Save failed", worked)

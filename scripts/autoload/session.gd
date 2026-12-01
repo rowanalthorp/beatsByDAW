@@ -15,6 +15,8 @@ signal song_length_changed
 signal effects_requested(track: TrackData)
 ## the Import Audio button or menu item was pressed and wants the file picker opened
 signal import_requested
+## the Export button or menu item was pressed and wants the save picker opened
+signal export_requested
 
 const MIN_ZOOM := 2.0 # px per second. all the way out, a 5 min song is ~600px wide
 const MAX_ZOOM := 1000.0 # px per second. all the way in, one beat at 120 bpm is 500px
@@ -147,6 +149,11 @@ func request_effects(track: TrackData) -> void:
 ## same warning thing as request_open_clip
 func request_import() -> void:
 	import_requested.emit()
+
+
+## same warning thing as request_open_clip
+func request_export() -> void:
+	export_requested.emit()
 
 
 ## clip_view calls this when a drag/trim ends, so the whole drag is one undo step. same warning thing as request_open_clip

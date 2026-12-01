@@ -27,6 +27,7 @@ func _ready() -> void:
 	%ZoomFit.pressed.connect(Session.zoom_to_fit)
 
 	%ImportAudio.pressed.connect(Session.request_import)
+	%Export.pressed.connect(Session.request_export)
 	%AddTrack.get_popup().id_pressed.connect(_on_add_track_id_pressed)
 
 	_update_undo_buttons()

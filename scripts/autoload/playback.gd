@@ -16,6 +16,7 @@ var _running := false # true while the engine is playing something
 var _built_from: Array = [] # the song as it was last handed to the engine, from _mix()
 var _waiting_mix: Array = [] # a newer version of the song that's waiting to settle before the rebuild
 var _waiting_since := 0 # when _waiting_mix last changed, in msec
+var _clips_added := 0 # how many clips _load_song gave the engine
 
 
 func _ready() -> void:
@@ -95,8 +96,32 @@ func _rebuild() -> void:
 	_waiting_mix = _built_from
 	if _engine == null:
 		return
-	var clips_added := 0
-	for heard: Array in _built_from.slice(1): # slice skips the tempo at the front
+	_load_song(_built_from)
+	# the engine refuses to seek or start with nothing in it. the playhead still moves on its own then
+	if _clips_added == 0:
+		return
+	_engine.seek_audio(Transport.position)
+	_running = _engine.start_audio_sources() == 0 # 0 means it worked
+
+
+## saves the song as a wav that sounds like playback does, so muted tracks are left out.
+## false if it didnt work, or theres nothing to hear
+func export_wav(path: String) -> bool:
+	Transport.pause() # the engine cant export while its playing
+	if _engine == null:
+		return false
+	_stop_engine()
+	var worked: bool = _load_song(_mix()) and _clips_added > 0 \
+			and _engine.export_wav(path, Session.project.get_length()) == 0
+	_stop_engine() # closes the audio files
+	return worked
+
+
+## gives the engine all the tracks and clips in a _mix(). false if any clip couldnt be loaded
+func _load_song(mix: Array) -> bool:
+	_clips_added = 0
+	var all_loaded := true
+	for heard: Array in mix.slice(1): # slice skips the tempo at the front
 		var track_id: int = _engine.add_track()
 		# the engine takes volume as a plain multiplier (1 = unchanged), not dB
 		_engine.set_track_volume(track_id, db_to_linear(heard[0]))
@@ -109,14 +134,11 @@ func _rebuild() -> void:
 			# always passing the length (never the engine's -1 "to the end of the file") keeps it to the
 			# part of the file the clip shows, same as offset does at the front
 			if _engine.add_audio_clip_to_track(track_id, path, clip.start, clip.offset, clip.length):
-				clips_added += 1
+				_clips_added += 1
 			else:
+				all_loaded = false
 				push_error("engine couldnt load " + path)
-	# the engine refuses to seek or start with nothing in it. the playhead still moves on its own then
-	if clips_added == 0:
-		return
-	_engine.seek_audio(Transport.position)
-	_running = _engine.start_audio_sources() == 0 # 0 means it worked (miniaudio's MA_SUCCESS)
+	return all_loaded
 
 
 ## the file on disk the engine reads for this clip. audio clips point at the file that was imported,
