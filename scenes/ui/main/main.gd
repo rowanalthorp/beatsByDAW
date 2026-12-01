@@ -212,7 +212,7 @@ func _on_import_requested() -> void:
 		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM # anywhere on the computer, not just inside the project
 		_import_dialog.filters = ["*.wav, *.mp3 ; Audio Files"]
-		_import_dialog.use_native_dialog = true # windows' own file picker, so it looks like every other app's
+		_import_dialog.force_native = true # its own window, same as the piano roll
 		_import_dialog.file_selected.connect(Session.import_audio)
 		add_child(_import_dialog)
 	_import_dialog.popup_file_dialog()
@@ -225,7 +225,7 @@ func _on_export_requested() -> void:
 		_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
 		_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
 		_export_dialog.filters = ["*.wav ; WAV Audio"]
-		_export_dialog.use_native_dialog = true
+		_export_dialog.force_native = true
 		_export_dialog.file_selected.connect(_on_export_file_selected)
 		add_child(_export_dialog)
 	_export_dialog.popup_file_dialog()
@@ -241,7 +241,7 @@ func _show_project_dialog(mode: FileDialog.FileMode) -> void:
 		_project_dialog = FileDialog.new()
 		_project_dialog.access = FileDialog.ACCESS_FILESYSTEM
 		_project_dialog.filters = ["*.%s ; beatsByDAW Projects" % ProjectFile.EXTENSION]
-		_project_dialog.use_native_dialog = true
+		_project_dialog.force_native = true
 		_project_dialog.file_selected.connect(_on_project_file_selected)
 		add_child(_project_dialog)
 	_project_dialog.file_mode = mode
