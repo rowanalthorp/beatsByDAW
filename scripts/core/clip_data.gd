@@ -22,6 +22,15 @@ extends Resource
 	set(value):
 		offset = maxf(value, 0.0)
 		emit_changed()
+## how long the clip takes to fade in from its left edge and out to its right edge, in seconds
+@export var fade_in: float = 0.0:
+	set(value):
+		fade_in = maxf(value, 0.0)
+		emit_changed()
+@export var fade_out: float = 0.0:
+	set(value):
+		fade_out = maxf(value, 0.0)
+		emit_changed()
 
 var end: float:
 	get:
@@ -46,7 +55,19 @@ func split_at(at: float) -> ClipData:
 	var right_half := duplicate(true) as ClipData
 	right_half.trim_start_to(at)
 	length = at - start
+	# only the outside edges keep their fades
+	fade_out = 0.0
+	right_half.fade_in = 0.0
 	return right_half
+
+
+## the fades that get used (x = in, y = out). both shrink if the clip is too short to fit them, but
+## fade_in and fade_out dont change, so making the clip longer again brings them back
+func get_fades() -> Vector2:
+	var total := fade_in + fade_out
+	if total <= length:
+		return Vector2(fade_in, fade_out)
+	return Vector2(fade_in, fade_out) * (length / total)
 
 
 ## the sound this clip plays, from its start (offset picks where in it playback begins).

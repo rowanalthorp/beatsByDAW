@@ -2,18 +2,21 @@ class_name ClipView
 extends Panel
 ## draws one ClipData as a block in a tracks lane
 
-enum DragMode { NONE, MOVE, TRIM_LEFT, TRIM_RIGHT }
+enum DragMode { NONE, MOVE, TRIM_LEFT, TRIM_RIGHT, FADE_IN, FADE_OUT }
 
 const EDGE_GRAB := 6.0 # px in from each edge that grabs the edge (trim) instead of the middle (move)
 const MIN_CLIP_WIDTH := 20.0 # px. trimming stops here, any thinner and the clip is too hard to grab again
 const WAVEFORM_TOP := 22.0 # px. waveform starts under the clip name
 const WAVEFORM_BOTTOM_GAP := 2.0 # px under the waveform
 const MAX_NOTE_HEIGHT := 8.0 # px. so a clip with only a few pitches doesnt get huge blocks
+const FADE_HANDLE := 8.0 # px. size of the squares you drag to fade
+const FADE_GRAB := 10.0 # px from the middle of a fade handle that still grabs it
+const MIN_FADE_WIDTH := 60.0 # px. no fade handles on clips thinner than this, theyd cover the trim edges
 
 var clip: ClipData
 
 var _drag_mode := DragMode.NONE
-var _grab_x := 0.0 # px from the thing being dragged (clips left edge for move, the edge itself for trims) to the mouse
+var _grab_x := 0.0 # px from the thing being dragged (clips left edge for move, the edge or end of the fade for the rest) to the mouse
 var _before_drag: Dictionary # song at mouse down, so the whole drag is one undo step
 
 
@@ -30,7 +33,11 @@ func _gui_input(event: InputEvent) -> void:
 	if not click.pressed:
 		if _drag_mode != DragMode.NONE:
 			# clean up overlaps and save the drag as one undo step
-			var action_name := "Move Clip" if _drag_mode == DragMode.MOVE else "Trim Clip"
+			var action_name := "Trim Clip"
+			if _drag_mode == DragMode.MOVE:
+				action_name = "Move Clip"
+			elif _drag_mode in [DragMode.FADE_IN, DragMode.FADE_OUT]:
+				action_name = "Change Fade"
 			Session.report_clip_moved(clip, _before_drag, action_name)
 		_drag_mode = DragMode.NONE # let go, drags done
 		return
@@ -38,11 +45,18 @@ func _gui_input(event: InputEvent) -> void:
 	if click.double_click:
 		Session.request_open_clip(clip)
 		return
+	_drag_mode = _mode_at(click.position) # before selecting, since the fade handles only work once its selected
 	Session.selected_clip = clip
-	_drag_mode = _mode_at(click.position.x)
 	_before_drag = Session.snapshot()
 	# remember where on the dragged thing we grabbed, so it doesnt jump to line up with the mouse
-	_grab_x = click.position.x - (size.x if _drag_mode == DragMode.TRIM_RIGHT else 0.0)
+	_grab_x = click.position.x
+	match _drag_mode:
+		DragMode.TRIM_RIGHT:
+			_grab_x -= size.x
+		DragMode.FADE_IN:
+			_grab_x -= clip.get_fades().x * Session.pixels_per_second
+		DragMode.FADE_OUT:
+			_grab_x -= size.x - clip.get_fades().y * Session.pixels_per_second
 
 
 ## selected clip gets an outline. uses the label text colour so it flips with light/dark mode
@@ -50,6 +64,7 @@ func _gui_input(event: InputEvent) -> void:
 func _draw() -> void:
 	_draw_waveform() # first so the outline goes on top of it
 	_draw_notes()
+	_draw_fades()
 	if Session.selected_clip == clip:
 		var outline_colour := get_theme_color(&"font_color", &"Label")
 		# a dark outline (light mode) blends into the blue clip, so it needs to be thicker to look
@@ -57,6 +72,9 @@ func _draw() -> void:
 		var width := 4.0 if outline_colour.v < 0.5 else 2.0
 		# the line is centered on the rect edge, so pull it in half the width or half of it gets clipped off
 		draw_rect(Rect2(Vector2.ONE * width / 2.0, size - Vector2.ONE * width), outline_colour, false, width)
+		if _has_fade_handles():
+			for spot: Vector2 in _fade_handle_spots(): # after the outline so it doesnt cover them
+				draw_rect(Rect2(spot - Vector2.ONE * FADE_HANDLE / 2.0, Vector2.ONE * FADE_HANDLE), Color.WHITE)
 
 
 func setup(new_clip: ClipData) -> void:
@@ -80,12 +98,19 @@ func _refresh() -> void:
 
 func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 	if _drag_mode == DragMode.NONE:
-		# just hovering. resize arrows over the edges so you can tell they trim
-		mouse_default_cursor_shape = CURSOR_ARROW if _mode_at(motion.position.x) == DragMode.MOVE else CURSOR_HSIZE
+		# just hovering. resize arrows over the edges so you can tell they trim, a hand over the fade handles
+		match _mode_at(motion.position):
+			DragMode.MOVE:
+				mouse_default_cursor_shape = CURSOR_ARROW
+			DragMode.FADE_IN, DragMode.FADE_OUT:
+				mouse_default_cursor_shape = CURSOR_POINTING_HAND
+			_:
+				mouse_default_cursor_shape = CURSOR_HSIZE
 		return
 	# song time the dragged thing should be at. motion.position is from the clips left edge, so add start
 	var target := Session.snap(clip.start + (motion.position.x - _grab_x) / Session.pixels_per_second)
 	var min_length := MIN_CLIP_WIDTH / Session.pixels_per_second # that width in seconds at the current zoom
+	var fades := clip.get_fades()
 	match _drag_mode:
 		DragMode.MOVE:
 			clip.start = target
@@ -93,6 +118,13 @@ func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 			clip.trim_start_to(target, min_length)
 		DragMode.TRIM_RIGHT:
 			clip.length = maxf(target - clip.start, min_length)
+		# a fade stops where the other one starts. the other one gets set too, in case it was shrunk to fit
+		DragMode.FADE_IN:
+			clip.fade_in = clampf(target - clip.start, 0.0, clip.length - fades.y)
+			clip.fade_out = fades.y
+		DragMode.FADE_OUT:
+			clip.fade_out = clampf(clip.end - target, 0.0, clip.length - fades.x)
+			clip.fade_in = fades.x
 	accept_event()
 
 
@@ -140,15 +172,51 @@ func _draw_waveform() -> void:
 	draw_multiline(lines, colour, 1.0)
 
 
-## which part of the clip is under x (px from its left edge): edges trim, the middle moves.
+## which part of the clip is under at: fade handles fade, edges trim, the middle moves.
 ## zoomed way out a clip can be only a few px wide, so each edge zone is at most a third of it
-func _mode_at(x: float) -> DragMode:
+func _mode_at(at: Vector2) -> DragMode:
+	if _has_fade_handles():
+		var handles := _fade_handle_spots()
+		# only check the closer one, so they can still be pulled apart when theyre touching
+		var fading_in := at.x < (handles[0].x + handles[1].x) / 2.0
+		if at.distance_to(handles[0] if fading_in else handles[1]) <= FADE_GRAB:
+			return DragMode.FADE_IN if fading_in else DragMode.FADE_OUT
 	var edge := minf(EDGE_GRAB, size.x / 3.0)
-	if x < edge:
+	if at.x < edge:
 		return DragMode.TRIM_LEFT
-	if x > size.x - edge:
+	if at.x > size.x - edge:
 		return DragMode.TRIM_RIGHT
 	return DragMode.MOVE
+
+
+## only the selected clip has handles, so they dont clutter everything
+func _has_fade_handles() -> bool:
+	return Session.selected_clip == clip and size.x >= MIN_FADE_WIDTH
+
+
+## the middle of the fade in and fade out handles, right under the name. kept inside the clip so theyre never cut off
+func _fade_handle_spots() -> Array[Vector2]:
+	var fades := clip.get_fades() * Session.pixels_per_second
+	var half := FADE_HANDLE / 2.0
+	return [
+		Vector2(clampf(fades.x, half, size.x - half), WAVEFORM_TOP + half),
+		Vector2(clampf(size.x - fades.y, half, size.x - half), WAVEFORM_TOP + half),
+	]
+
+
+## shades the part each fade makes quieter, with a line for the volume going up or down
+func _draw_fades() -> void:
+	var fades := clip.get_fades() * Session.pixels_per_second
+	if fades.x >= 1.0:
+		_draw_fade(Vector2(0.0, size.y), Vector2(fades.x, WAVEFORM_TOP))
+	if fades.y >= 1.0:
+		_draw_fade(size, Vector2(size.x - fades.y, WAVEFORM_TOP))
+
+
+## silent is the bottom corner of the clip, full is where its at normal volume
+func _draw_fade(silent: Vector2, full: Vector2) -> void:
+	draw_colored_polygon([silent, Vector2(silent.x, full.y), full], Color(0.0, 0.0, 0.0, 0.35))
+	draw_line(silent, full, Color.WHITE, 1.5, true)
 
 
 ## tiny piano roll of the notes, like fl studio. lowest note at the bottom, highest at the top

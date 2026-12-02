@@ -74,7 +74,7 @@ func _on_seeked(_seconds: float) -> void:
 ## everything about the song the engine cares about: the tempo (instrument clips are rendered at it), master
 ## volume, then for each track that can be heard its volume, pan and clips with where they sit. no files get
 ## loaded or rendered here since it runs every frame. clips are compared as objects, so the
-## start/offset/length next to each one are what catches a clip being moved or trimmed
+## start/offset/length/fades next to each one are what catches a clip being moved, trimmed or faded
 func _mix() -> Array:
 	# solo on any track means only the soloed tracks get heard
 	var any_solo := Session.project.tracks.any(func(track: TrackData) -> bool: return track.solo)
@@ -84,7 +84,7 @@ func _mix() -> Array:
 			continue # tracks that can't be heard just don't get handed to the engine
 		var clips: Array = []
 		for clip: ClipData in track.clips:
-			clips.append([clip, clip.start, clip.offset, clip.length])
+			clips.append([clip, clip.start, clip.offset, clip.length, clip.get_fades()])
 		mix.append([track.volume_db, track.pan, clips])
 	return mix
 
@@ -132,9 +132,11 @@ func _load_song(mix: Array) -> bool:
 			var path := _sound_file(clip)
 			if path.is_empty():
 				continue
+			var fades := clip.get_fades()
 			# always passing the length (never the engine's -1 "to the end of the file") keeps it to the
 			# part of the file the clip shows, same as offset does at the front
-			if _engine.add_audio_clip_to_track(track_id, path, clip.start, clip.offset, clip.length):
+			if _engine.add_audio_clip_to_track(
+					track_id, path, clip.start, clip.offset, clip.length, false, fades.x, fades.y):
 				_clips_added += 1
 			else:
 				all_loaded = false

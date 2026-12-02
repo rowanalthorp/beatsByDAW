@@ -371,7 +371,15 @@ func save_undo_step(action_name: String, before: Dictionary, merge: bool = false
 
 ## one clip for snapshot(). note clips copy their notes too, since trims and splits actually delete notes
 func _clip_snapshot(clip: ClipData) -> Dictionary:
-	var values := {clip = clip, name = clip.name, start = clip.start, length = clip.length, offset = clip.offset}
+	var values := {
+		clip = clip,
+		name = clip.name,
+		start = clip.start,
+		length = clip.length,
+		offset = clip.offset,
+		fade_in = clip.fade_in,
+		fade_out = clip.fade_out,
+	}
 	if clip is NoteClipData:
 		values.notes = (clip as NoteClipData).notes.duplicate(true) # true = deep copy
 	return values
@@ -429,7 +437,8 @@ func _restore_clip(clip: ClipData, values: Dictionary) -> void:
 	clip.name = values.name
 	clip.start = values.start
 	clip.length = values.length
-	clip.offset = values.offset
+	clip.fade_in = values.fade_in
+	clip.fade_out = values.fade_out
 	if values.has("notes"):
 		var note_clip := clip as NoteClipData
 		# assign so the piano roll keeps the same array, copied so later edits dont touch the saved notes
