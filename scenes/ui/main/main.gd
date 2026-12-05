@@ -1,7 +1,7 @@
 extends Control
 
 enum FileMenuId { NEW, OPEN, SAVE, IMPORT_AUDIO, EXPORT }
-enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE }
+enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE }
 enum ViewMenuId { LIGHT_THEME, RULER_SECONDS }
 
 const MIN_WINDOW_SIZE := Vector2i(1024, 576)
@@ -10,7 +10,8 @@ const SHORTCUT_ACTIONS: Array[StringName] = [
 	&"play_pause", &"go_to_start", &"go_to_end",
 	&"delete_selected", &"zoom_in", &"zoom_out",
 	&"zoom_fit", &"split", &"copy", &"cut", &"paste",
-	&"duplicate", &"redo", &"undo", &"save", &"open"
+	&"duplicate", &"redo", &"undo", &"save", &"open",
+	&"reverse"
 ]
 const PIANO_ROLL_WINDOW := preload("res://scenes/piano_roll/piano_roll_window.tscn")
 
@@ -98,6 +99,8 @@ func _on_shortcut(action: StringName) -> void:
 				_save_project(_project_path)
 		&"open":
 			_show_project_dialog(FileDialog.FILE_MODE_OPEN_FILE)
+		&"reverse":
+			Session.reverse_selected()
 		_:
 			print("Shortcut: ", action) # catch everything with no handler
 
@@ -130,6 +133,8 @@ func _on_edit_menu_id_pressed(id: int) -> void:
 			Session.copy_selected()
 		EditMenuId.PASTE:
 			Session.paste()
+		EditMenuId.REVERSE:
+			Session.reverse_selected()
 
 
 ## undo/redo say what they'll undo/redo, like "Undo Move Clip", and grey out when there's nothing to

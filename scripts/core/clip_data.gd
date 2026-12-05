@@ -48,13 +48,18 @@ func trim_start_to(new_start: float, min_length: float = 0.01) -> void:
 	start = new_start
 
 
-## cuts this clip at `at` (song seconds). this one becomes the left half, and the right half
-## comes back as a new clip, trimmed up to `at` so whats inside stays put
+## moves the right edge, keeping at least min_length of clip
+func trim_end_to(new_end: float, min_length: float = 0.01) -> void:
+	length = maxf(new_end - start, min_length)
+
+
+## cuts this clip at 'at' (song seconds). this one becomes the left half, and the right half
+## comes back as a new clip, trimmed up to 'at' so whats inside stays put
 func split_at(at: float) -> ClipData:
 	# true = deep copy. without it both halves share one notes array, and editing one changes both
 	var right_half := duplicate(true) as ClipData
 	right_half.trim_start_to(at)
-	length = at - start
+	trim_end_to(at)
 	# only the outside edges keep their fades
 	fade_out = 0.0
 	right_half.fade_in = 0.0

@@ -89,6 +89,8 @@ func setup(new_clip: ClipData) -> void:
 
 func _refresh() -> void:
 	%ClipName.text = clip.name
+	if clip is AudioClipData and clip.reversed:
+		%ClipName.text += " (reversed)"
 	# Only touch the left/right edges. Top/bottom stay anchored 4 px inside the lane.
 	# minus the scroll so clips slide left as you scroll right
 	offset_left = (clip.start - Session.scroll_seconds) * Session.pixels_per_second
@@ -117,7 +119,7 @@ func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 		DragMode.TRIM_LEFT:
 			clip.trim_start_to(target, min_length)
 		DragMode.TRIM_RIGHT:
-			clip.length = maxf(target - clip.start, min_length)
+			clip.trim_end_to(target, min_length)
 		# a fade stops where the other one starts. the other one gets set too, in case it was shrunk to fit
 		DragMode.FADE_IN:
 			clip.fade_in = clampf(target - clip.start, 0.0, clip.length - fades.y)
@@ -153,11 +155,14 @@ func _draw_waveform() -> void:
 	var half_height := middle - WAVEFORM_TOP
 	var lines := PackedVector2Array() # top and bottom of each bar
 	for x in range(first_x, last_x):
-		# blocks in this column. offset skips what a left trim hid
-		var first_block := int((clip.offset + x / pps) * blocks_per_second)
+		# where this column starts in the file. offset skips what a left trim hid
+		var file_time := clip.offset + x / pps
+		if audio_clip.reversed:
+			file_time = clip.offset + clip.length - (x + 1) / pps # backwards, the left edge is the end
+		var first_block := maxi(int(file_time * blocks_per_second), 0)
 		if first_block >= peaks.size():
-			break # clip is longer than the file
-		var last_block := clampi(int((clip.offset + (x + 1) / pps) * blocks_per_second), first_block + 1, peaks.size())
+			continue # past the end of the file
+		var last_block := clampi(int((file_time + 1.0 / pps) * blocks_per_second), first_block + 1, peaks.size())
 		var loudest := 0.0
 		for i in range(first_block, last_block):
 			loudest = maxf(loudest, peaks[i])

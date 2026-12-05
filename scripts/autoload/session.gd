@@ -209,6 +209,16 @@ func split_selected() -> void:
 	save_undo_step("Split Clip", before)
 
 
+## plays the selected audio clip backwards, or forwards again
+func reverse_selected() -> void:
+	var clip := selected_clip as AudioClipData
+	if clip == null:
+		return # only audio clips, instrument clips have notes instead
+	var before := snapshot()
+	clip.reversed = not clip.reversed
+	save_undo_step("Reverse Clip", before)
+
+
 ## keeps a copy of the selected clip for paste. a copy and not the clip itself, so changing or
 ## deleting the original afterwards doesnt change what gets pasted
 func copy_selected() -> void:
@@ -278,9 +288,9 @@ func clear_under(clip: ClipData) -> void:
 		elif other.start < clip.start and other.end > clip.end:
 			# sticks out both sides: split off the part after, then cut the part before short
 			track.add_clip(other.split_at(clip.end))
-			other.length = clip.start - other.start
+			other.trim_end_to(clip.start)
 		elif other.start < clip.start:
-			other.length = clip.start - other.start # sticks out on the left, cut its end off
+			other.trim_end_to(clip.start) # sticks out on the left, cut its end off
 		else:
 			other.trim_start_to(clip.end) # sticks out on the right, cut its start off
 
@@ -382,6 +392,8 @@ func _clip_snapshot(clip: ClipData) -> Dictionary:
 	}
 	if clip is NoteClipData:
 		values.notes = (clip as NoteClipData).notes.duplicate(true) # true = deep copy
+	if clip is AudioClipData:
+		values.reversed = (clip as AudioClipData).reversed
 	return values
 
 
@@ -439,6 +451,8 @@ func _restore_clip(clip: ClipData, values: Dictionary) -> void:
 	clip.length = values.length
 	clip.fade_in = values.fade_in
 	clip.fade_out = values.fade_out
+	if values.has("reversed"):
+		(clip as AudioClipData).reversed = values.reversed
 	if values.has("notes"):
 		var note_clip := clip as NoteClipData
 		# assign so the piano roll keeps the same array, copied so later edits dont touch the saved notes
