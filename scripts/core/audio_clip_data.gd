@@ -1,6 +1,6 @@
 class_name AudioClipData
 extends ClipData
-## a clip on an audio track that plays (part of) an audio file from the computer: wav or mp3.
+## a clip on an audio track that plays (part of) an audio file from the computer: wav.
 ## only the file's path gets saved with the clip, the sound itself is loaded from that path when needed
 
 ## full path to the audio file, like C:/Users/me/Music/kick.wav
@@ -63,8 +63,6 @@ static func _load_stream(path: String) -> AudioStream:
 	match path.get_extension().to_lower():
 		"wav":
 			stream = AudioStreamWAV.load_from_file(path)
-		"mp3":
-			stream = AudioStreamMP3.load_from_file(path)
 	if stream == null:
 		push_error("couldnt load audio file: " + path)
 		return null

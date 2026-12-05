@@ -38,7 +38,7 @@ static func for_clip(clip: AudioClipData, on_ready: Callable) -> WaveformPeaks:
 
 
 ## background thread. plays the sound into an array (not the speakers) 256 frames at a time and keeps
-## each blocks loudest sample. mix_audio works for wav and mp3
+## each blocks loudest sample. mix_audio does the decoding
 static func _measure(stream: AudioStream) -> WaveformPeaks:
 	if stream == null:
 		return null

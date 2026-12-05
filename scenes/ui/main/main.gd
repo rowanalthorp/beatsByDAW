@@ -216,7 +216,7 @@ func _on_import_requested() -> void:
 		_import_dialog = FileDialog.new()
 		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM # anywhere on the computer, not just inside the project
-		_import_dialog.filters = ["*.wav, *.mp3 ; Audio Files"]
+		_import_dialog.filters = ["*.wav ; Audio Files"]
 		_import_dialog.force_native = true # its own window, same as the piano roll
 		_import_dialog.file_selected.connect(Session.import_audio)
 		add_child(_import_dialog)
