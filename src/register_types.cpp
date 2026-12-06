@@ -11,6 +11,8 @@
 #include "instrument/guitar_renderer.h"
 #include "instrument/drum_renderer.h"
 
+#include "analysis/tempo_detector.h"
+
 using namespace godot;
 
 void initialize_daw_module(ModuleInitializationLevel p_level) {
@@ -25,6 +27,7 @@ void initialize_daw_module(ModuleInitializationLevel p_level) {
     GDREGISTER_RUNTIME_CLASS(PianoRenderer);
     GDREGISTER_RUNTIME_CLASS(GuitarRenderer);
     GDREGISTER_RUNTIME_CLASS(DrumRenderer);
+    GDREGISTER_RUNTIME_CLASS(TempoDetector);
 }
 
 void uninitialize_daw_module(ModuleInitializationLevel p_level) {

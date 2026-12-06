@@ -26,6 +26,7 @@ sources = [
     "src/instrument/piano_renderer.cpp",
     "src/instrument/guitar_renderer.cpp",
     "src/instrument/drum_renderer.cpp",
+    "src/analysis/tempo_detector.cpp"
 ]
 
 # Build the shared library depending on the target platform
