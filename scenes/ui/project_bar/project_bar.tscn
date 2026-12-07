@@ -24,8 +24,10 @@ custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
 min_value = 20.0
 max_value = 300.0
+step = 0.01
 value = 120.0
 suffix = "BPM"
+custom_arrow_step = 1.0
 
 [node name="VSeparator" type="VSeparator" parent="Hbox/SettingsGroup" unique_id=498205350]
 layout_mode = 2

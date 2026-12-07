@@ -1,8 +1,8 @@
 extends Control
 
 enum FileMenuId { NEW, OPEN, SAVE, IMPORT_AUDIO, EXPORT }
-enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE }
-enum ViewMenuId { LIGHT_THEME, RULER_SECONDS }
+enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE, USE_CLIP_TEMPO }
+enum ViewMenuId { LIGHT_THEME, RULER_SECONDS, SHOW_ONSETS }
 
 const MIN_WINDOW_SIZE := Vector2i(1024, 576)
 # StringName instead of String because actions are converted to StringNames anyways, and this is technically more efficient
@@ -27,8 +27,6 @@ var _project_path := "" # where the project was last opened or saved, so save do
 
 
 func _ready() -> void:
-	var test: Dictionary = TempoDetector.analyze(ProjectSettings.globalize_path("res://test_audio.wav"))
-	print("bpm ", test.bpm, ", first guess ", test.first_guess, ", onsets ", test.onsets.size())
 	get_window().min_size = MIN_WINDOW_SIZE
 	_dark_theme = theme # set dark theme to the default start up theme
 
@@ -137,6 +135,8 @@ func _on_edit_menu_id_pressed(id: int) -> void:
 			Session.paste()
 		EditMenuId.REVERSE:
 			Session.reverse_selected()
+		EditMenuId.USE_CLIP_TEMPO:
+			_use_clip_tempo()
 
 
 ## undo/redo say what they'll undo/redo, like "Undo Move Clip", and grey out when there's nothing to
@@ -163,6 +163,27 @@ func _on_view_menu_id_pressed(id: int) -> void:
 			_toggle_light_theme(checked)
 		ViewMenuId.RULER_SECONDS:
 			Session.show_seconds = checked
+		ViewMenuId.SHOW_ONSETS:
+			Session.show_onsets = checked
+
+
+## sets the song tempo to the one found in the selected audio clip (obj 5 PI2)
+func _use_clip_tempo() -> void:
+	var clip := Session.selected_clip as AudioClipData
+	if clip == null:
+		%ProjectBar.show_result("Select an audio clip first", false)
+		return
+	var tempo := ClipTempo.for_clip(clip, Callable()) # empty Callable since this only checks if its ready
+	if tempo == null:
+		%ProjectBar.show_result("Still finding the tempo", false)
+	elif tempo.bpm == 0.0:
+		%ProjectBar.show_result("Clip is too short to find a tempo", false)
+	else:
+		# same as typing it in the tempo box (project_bar.gd)
+		var before := Session.snapshot()
+		Session.project.bpm = tempo.bpm
+		Session.save_undo_step("Use Clip Tempo", before)
+		%ProjectBar.show_result("Tempo set to %s BPM" % tempo.bpm, true)
 
 
 # toggle between light and dark mode

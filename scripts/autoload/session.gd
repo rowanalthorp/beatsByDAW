@@ -31,6 +31,12 @@ var pixels_per_second: float = 40.0:
 		pixels_per_second = clampf(value, MIN_ZOOM, MAX_ZOOM)
 		view_changed.emit()
 
+## audio clips show a line where each note or hit starts. the View menu turns it on
+var show_onsets: bool = false:
+	set(value):
+		show_onsets = value
+		view_changed.emit()
+
 ## ruler shows minutes:seconds (like audacity) instead of bars (like ableton)
 var show_seconds: bool = false:
 	set(value):

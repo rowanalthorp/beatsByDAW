@@ -65,6 +65,7 @@ func _draw() -> void:
 	_draw_waveform() # first so the outline goes on top of it
 	_draw_notes()
 	_draw_fades()
+	_draw_onsets()
 	if Session.selected_clip == clip:
 		var outline_colour := get_theme_color(&"font_color", &"Label")
 		# a dark outline (light mode) blends into the blue clip, so it needs to be thicker to look
@@ -91,6 +92,10 @@ func _refresh() -> void:
 	%ClipName.text = clip.name
 	if clip is AudioClipData and clip.reversed:
 		%ClipName.text += " (reversed)"
+	if clip is AudioClipData:
+		var tempo := ClipTempo.for_clip(clip, _refresh) # null till its found, then this runs again
+		if tempo and tempo.bpm > 0.0:
+			%ClipName.text += " (%s BPM)" % tempo.bpm
 	# Only touch the left/right edges. Top/bottom stay anchored 4 px inside the lane.
 	# minus the scroll so clips slide left as you scroll right
 	offset_left = (clip.start - Session.scroll_seconds) * Session.pixels_per_second
@@ -222,6 +227,28 @@ func _draw_fades() -> void:
 func _draw_fade(silent: Vector2, full: Vector2) -> void:
 	draw_colored_polygon([silent, Vector2(silent.x, full.y), full], Color(0.0, 0.0, 0.0, 0.35))
 	draw_line(silent, full, Color.WHITE, 1.5, true)
+
+
+## a faint line where each note or hit starts, when its turned on in the View menu
+func _draw_onsets() -> void:
+	var audio_clip := clip as AudioClipData
+	if audio_clip == null or not Session.show_onsets:
+		return
+	var tempo := ClipTempo.for_clip(audio_clip, queue_redraw)
+	if tempo == null:
+		return # still looking, it calls queue_redraw when done
+	var lines := PackedVector2Array() # top and bottom of each line
+	for onset: float in tempo.onsets:
+		# onsets are seconds into the file, same flip as the waveform for reversed clips
+		var seconds := onset - clip.offset
+		if audio_clip.reversed:
+			seconds = clip.offset + clip.length - onset
+		var x := seconds * Session.pixels_per_second
+		if x >= 0.0 and x <= size.x: # skips the ones a trim hid
+			lines.append(Vector2(x, WAVEFORM_TOP))
+			lines.append(Vector2(x, size.y - WAVEFORM_BOTTOM_GAP))
+	if not lines.is_empty():
+		draw_multiline(lines, Color(1.0, 1.0, 1.0, 0.35))
 
 
 ## tiny piano roll of the notes, like fl studio. lowest note at the bottom, highest at the top
