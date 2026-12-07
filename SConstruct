@@ -6,7 +6,7 @@ import os
 env = SConscript("godot-cpp/SConstruct")
 
 # Miniaudio is vendored as a single header.
-env.Append(CPPPATH=["third_party/miniaudio"])
+env.Append(CPPPATH=["third_party/miniaudio", "third_party/pocketfft"])
 
 # If you are on Windows, you might need specific compiler flags
 # if env["platform"] == "windows":
