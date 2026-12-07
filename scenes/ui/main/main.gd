@@ -1,7 +1,7 @@
 extends Control
 
 enum FileMenuId { NEW, OPEN, SAVE, IMPORT_AUDIO, EXPORT }
-enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE }
+enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE }
 enum ViewMenuId { LIGHT_THEME, RULER_SECONDS }
 
 const MIN_WINDOW_SIZE := Vector2i(1024, 576)
@@ -10,8 +10,8 @@ const SHORTCUT_ACTIONS: Array[StringName] = [
 	&"play_pause", &"go_to_start", &"go_to_end",
 	&"delete_selected", &"zoom_in", &"zoom_out",
 	&"zoom_fit", &"split", &"copy", &"cut", &"paste",
-	&"duplicate",
-	&"redo", &"undo" # redo first, or ctrl+shift+z gets caught as ctrl+z
+	&"duplicate", &"redo", &"undo", &"save", &"open",
+	&"reverse"
 ]
 const PIANO_ROLL_WINDOW := preload("res://scenes/piano_roll/piano_roll_window.tscn")
 
@@ -21,6 +21,9 @@ var _piano_window: PianoRollWindow # made the first time an instrument clip is o
 var _open_note_clip: NoteClipData # clip the piano roll is showing
 var _piano_roll: PianoRoll # the roll inside _piano_window
 var _import_dialog: FileDialog # made the first time Import Audio is pressed, then reused
+var _export_dialog: FileDialog # made the first time Export is pressed, then reused
+var _project_dialog: FileDialog # open and save share one, made the first time either is used
+var _project_path := "" # where the project was last opened or saved, so save doesnt ask every time
 
 
 func _ready() -> void:
@@ -29,6 +32,7 @@ func _ready() -> void:
 
 	Session.open_clip_requested.connect(_on_open_clip_requested)
 	Session.import_requested.connect(_on_import_requested)
+	Session.export_requested.connect(_on_export_requested)
 	%File.id_pressed.connect(_on_file_menu_id_pressed)
 	%Edit.id_pressed.connect(_on_edit_menu_id_pressed)
 	Session.history.version_changed.connect(_update_edit_menu) # an edit, undo or redo happened
@@ -88,15 +92,33 @@ func _on_shortcut(action: StringName) -> void:
 			Session.undo()
 		&"redo":
 			Session.redo()
+		&"save":
+			if _project_path.is_empty():
+				_show_project_dialog(FileDialog.FILE_MODE_SAVE_FILE)
+			else:
+				_save_project(_project_path)
+		&"open":
+			_show_project_dialog(FileDialog.FILE_MODE_OPEN_FILE)
+		&"reverse":
+			Session.reverse_selected()
 		_:
 			print("Shortcut: ", action) # catch everything with no handler
 
 
-## only Import Audio does something so far, the rest come with save/load and export
+## New doesnt do anything yet
 func _on_file_menu_id_pressed(id: int) -> void:
 	match id:
+		FileMenuId.OPEN:
+			_show_project_dialog(FileDialog.FILE_MODE_OPEN_FILE)
+		FileMenuId.SAVE:
+			if _project_path.is_empty():
+				_show_project_dialog(FileDialog.FILE_MODE_SAVE_FILE)
+			else:
+				_save_project(_project_path)
 		FileMenuId.IMPORT_AUDIO:
 			Session.request_import()
+		FileMenuId.EXPORT:
+			Session.request_export()
 
 
 func _on_edit_menu_id_pressed(id: int) -> void:
@@ -111,6 +133,8 @@ func _on_edit_menu_id_pressed(id: int) -> void:
 			Session.copy_selected()
 		EditMenuId.PASTE:
 			Session.paste()
+		EditMenuId.REVERSE:
+			Session.reverse_selected()
 
 
 ## undo/redo say what they'll undo/redo, like "Undo Move Clip", and grey out when there's nothing to
@@ -193,7 +217,56 @@ func _on_import_requested() -> void:
 		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM # anywhere on the computer, not just inside the project
 		_import_dialog.filters = ["*.wav, *.mp3 ; Audio Files"]
-		_import_dialog.use_native_dialog = true # windows' own file picker, so it looks like every other app's
+		_import_dialog.force_native = true # its own window, same as the piano roll
 		_import_dialog.file_selected.connect(Session.import_audio)
 		add_child(_import_dialog)
 	_import_dialog.popup_file_dialog()
+
+
+## picks where the exported wav goes
+func _on_export_requested() -> void:
+	if _export_dialog == null:
+		_export_dialog = FileDialog.new()
+		_export_dialog.file_mode = FileDialog.FILE_MODE_SAVE_FILE
+		_export_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_export_dialog.filters = ["*.wav ; WAV Audio"]
+		_export_dialog.force_native = true
+		_export_dialog.file_selected.connect(_on_export_file_selected)
+		add_child(_export_dialog)
+	_export_dialog.popup_file_dialog()
+
+
+func _on_export_file_selected(path: String) -> void:
+	var worked := Playback.export_wav(path)
+	%ProjectBar.show_result("Exported" if worked else "Export failed", worked)
+
+## the open/save picker. same setup as the import one, just for project files
+func _show_project_dialog(mode: FileDialog.FileMode) -> void:
+	if _project_dialog == null:
+		_project_dialog = FileDialog.new()
+		_project_dialog.access = FileDialog.ACCESS_FILESYSTEM
+		_project_dialog.filters = ["*.%s ; beatsByDAW Projects" % ProjectFile.EXTENSION]
+		_project_dialog.force_native = true
+		_project_dialog.file_selected.connect(_on_project_file_selected)
+		add_child(_project_dialog)
+	_project_dialog.file_mode = mode
+	_project_dialog.popup_file_dialog()
+
+
+func _on_project_file_selected(path: String) -> void:
+	if _project_dialog.file_mode == FileDialog.FILE_MODE_SAVE_FILE:
+		_save_project(path)
+		return
+	var project := ProjectFile.load_file(path)
+	if project == null:
+		push_error("couldnt open project: " + path)
+		return
+	_project_path = path
+	Session.open_project(project)
+
+
+func _save_project(path: String) -> void:
+	var worked := ProjectFile.save(Session.project, path) == OK
+	if worked:
+		_project_path = path
+	%ProjectBar.show_result("Saved" if worked else "Save failed", worked)

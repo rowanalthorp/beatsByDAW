@@ -43,27 +43,42 @@ ma_uint64 AudioClip::read_frames(void *buffer, ma_uint64 frame_count) {
     return frames_read;
 }
 
+bool AudioClip::prepare_reverse(ma_uint32 channels) {
+    if (!reversed || channels == 0 ||
+        duration_frames > reversed_samples.max_size() / channels ||
+        !decoder->seek_to_frame(source_offset_frame)) {
+        return false;
+    }
+
+    reversed_samples.resize(static_cast<std::size_t>(duration_frames) * channels);
+    const ma_uint64 frames_read = decoder->read_frames(reversed_samples.data(), duration_frames);
+    reversed_samples.resize(static_cast<std::size_t>(frames_read) * channels);
+    for (ma_uint64 frame = 0; frame < frames_read / 2; ++frame) {
+        const ma_uint64 opposite_frame = frames_read - frame - 1;
+        for (ma_uint32 channel = 0; channel < channels; ++channel) {
+            std::swap(
+                reversed_samples[static_cast<std::size_t>(frame) * channels + channel],
+                reversed_samples[static_cast<std::size_t>(opposite_frame) * channels + channel]
+            );
+        }
+    }
+
+    duration_frames = frames_read;
+    fade_in_frames = std::min(fade_in_frames, duration_frames);
+    fade_out_frames = std::min(fade_out_frames, duration_frames);
+    return true;
+}
+
 ma_uint64 AudioClip::read_reversed_frames(
     float *buffer,
     ma_uint64 source_frame,
     ma_uint64 frame_count,
     ma_uint32 channels
 ) {
-    const ma_uint64 source_read_start =
-        source_offset_frame + duration_frames - source_frame - frame_count;
-    if (!decoder->seek_to_frame(source_read_start)) return 0;
-
-    const ma_uint64 frames_read = decoder->read_frames(buffer, frame_count);
-    ma_uint64 frame = 0;
-    for (; frame < frames_read / 2; ++frame) {
-        const ma_uint64 opposite_frame = frames_read - frame - 1;
-        for (ma_uint32 channel = 0; channel < channels; ++channel) {
-            std::swap(
-                buffer[static_cast<std::size_t>(frame) * channels + channel],
-                buffer[static_cast<std::size_t>(opposite_frame) * channels + channel]
-            );
-        }
-    }
+    const ma_uint64 frames_read = std::min(frame_count, duration_frames - source_frame);
+    const std::size_t sample_count = static_cast<std::size_t>(frames_read) * channels;
+    const std::size_t sample_offset = static_cast<std::size_t>(source_frame) * channels;
+    std::memcpy(buffer, reversed_samples.data() + sample_offset, sample_count * sizeof(float));
 
     position_frames = source_frame + frames_read;
     if (frames_read < frame_count ||

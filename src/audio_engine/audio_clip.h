@@ -2,6 +2,7 @@
 
 #include "audio_decoder.h"
 #include <memory>
+#include <vector>
 
 class AudioClip {
     public:
@@ -18,6 +19,7 @@ class AudioClip {
         ma_uint64 get_timeline_start_frame() const { return timeline_start_frame; }
         ma_uint64 get_duration_frames() const { return duration_frames; }
         ma_uint64 read_frames(void *buffer, ma_uint64 frame_count);
+        bool prepare_reverse(ma_uint32 channels);
         void mix_frames(
             float *output,
             float *scratch,
@@ -39,6 +41,7 @@ class AudioClip {
         ma_uint64 fade_out_frames;
         ma_uint64 position_frames = 0;
         bool finished = false;
+        std::vector<float> reversed_samples;
 
         ma_uint64 read_reversed_frames(
             float *buffer,

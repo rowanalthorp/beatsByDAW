@@ -15,6 +15,8 @@ signal song_length_changed
 signal effects_requested(track: TrackData)
 ## the Import Audio button or menu item was pressed and wants the file picker opened
 signal import_requested
+## the Export button or menu item was pressed and wants the save picker opened
+signal export_requested
 
 const MIN_ZOOM := 2.0 # px per second. all the way out, a 5 min song is ~600px wide
 const MAX_ZOOM := 1000.0 # px per second. all the way in, one beat at 120 bpm is 500px
@@ -149,6 +151,11 @@ func request_import() -> void:
 	import_requested.emit()
 
 
+## same warning thing as request_open_clip
+func request_export() -> void:
+	export_requested.emit()
+
+
 ## clip_view calls this when a drag/trim ends, so the whole drag is one undo step. same warning thing as request_open_clip
 func report_clip_moved(clip: ClipData, before: Dictionary, action_name: String) -> void:
 	clear_under(clip)
@@ -200,6 +207,16 @@ func split_selected() -> void:
 	track.add_clip(right_half)
 	selected_clip = right_half
 	save_undo_step("Split Clip", before)
+
+
+## plays the selected audio clip backwards, or forwards again
+func reverse_selected() -> void:
+	var clip := selected_clip as AudioClipData
+	if clip == null:
+		return # only audio clips, instrument clips have notes instead
+	var before := snapshot()
+	clip.reversed = not clip.reversed
+	save_undo_step("Reverse Clip", before)
 
 
 ## keeps a copy of the selected clip for paste. a copy and not the clip itself, so changing or
@@ -271,9 +288,9 @@ func clear_under(clip: ClipData) -> void:
 		elif other.start < clip.start and other.end > clip.end:
 			# sticks out both sides: split off the part after, then cut the part before short
 			track.add_clip(other.split_at(clip.end))
-			other.length = clip.start - other.start
+			other.trim_end_to(clip.start)
 		elif other.start < clip.start:
-			other.length = clip.start - other.start # sticks out on the left, cut its end off
+			other.trim_end_to(clip.start) # sticks out on the left, cut its end off
 		else:
 			other.trim_start_to(clip.end) # sticks out on the right, cut its start off
 
@@ -346,7 +363,7 @@ func snapshot() -> Dictionary:
 			effects = track.effects.duplicate(),
 			clips = clips,
 		})
-	return {bpm = project.bpm, tracks = tracks}
+	return {bpm = project.bpm, master_volume_db = project.master_volume_db, tracks = tracks}
 
 
 ## saves one undo step from before to now, skipped if nothing changed. merge squashes a slider drag into one step
@@ -364,15 +381,26 @@ func save_undo_step(action_name: String, before: Dictionary, merge: bool = false
 
 ## one clip for snapshot(). note clips copy their notes too, since trims and splits actually delete notes
 func _clip_snapshot(clip: ClipData) -> Dictionary:
-	var values := {clip = clip, name = clip.name, start = clip.start, length = clip.length, offset = clip.offset}
+	var values := {
+		clip = clip,
+		name = clip.name,
+		start = clip.start,
+		length = clip.length,
+		offset = clip.offset,
+		fade_in = clip.fade_in,
+		fade_out = clip.fade_out,
+	}
 	if clip is NoteClipData:
 		values.notes = (clip as NoteClipData).notes.duplicate(true) # true = deep copy
+	if clip is AudioClipData:
+		values.reversed = (clip as AudioClipData).reversed
 	return values
 
 
 ## puts the song back the way it was in a snapshot()
 func _restore(saved: Dictionary) -> void:
 	project.bpm = saved.bpm
+	project.master_volume_db = saved.master_volume_db
 	var saved_tracks: Array[TrackData] = []
 	for values: Dictionary in saved.tracks:
 		saved_tracks.append(values.track)
@@ -421,7 +449,10 @@ func _restore_clip(clip: ClipData, values: Dictionary) -> void:
 	clip.name = values.name
 	clip.start = values.start
 	clip.length = values.length
-	clip.offset = values.offset
+	clip.fade_in = values.fade_in
+	clip.fade_out = values.fade_out
+	if values.has("reversed"):
+		(clip as AudioClipData).reversed = values.reversed
 	if values.has("notes"):
 		var note_clip := clip as NoteClipData
 		# assign so the piano roll keeps the same array, copied so later edits dont touch the saved notes

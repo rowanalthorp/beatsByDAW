@@ -5,6 +5,11 @@ extends ClipData
 
 ## full path to the audio file, like C:/Users/me/Music/kick.wav
 @export var file_path: String = ""
+## plays its part of the file backwards. offset and length still pick the same part of the file
+@export var reversed: bool = false:
+	set(value):
+		reversed = value
+		emit_changed()
 
 # sounds already loaded, by file path. split, copy/paste and duplicate all make new clips that point
 # at the same file, so they share one loaded copy instead of each loading the whole file again
@@ -21,6 +26,27 @@ static func from_file(path: String) -> AudioClipData:
 	clip.name = path.get_file().get_basename() # "C:/Music/kick.wav" -> "kick"
 	clip.length = stream.get_length()
 	return clip
+
+
+## backwards, the left edge is where the clips part of the file ends, so trimming it leaves offset alone
+func trim_start_to(new_start: float, min_length: float = 0.01) -> void:
+	if not reversed:
+		super(new_start, min_length)
+		return
+	var old_end := end
+	start = clampf(new_start, 0.0, old_end - min_length)
+	length = old_end - start
+
+
+## backwards, the right edge is where the clips part of the file starts, so trimming it moves offset.
+## it cant go past the start of the file
+func trim_end_to(new_end: float, min_length: float = 0.01) -> void:
+	if not reversed:
+		super(new_end, min_length)
+		return
+	new_end = clampf(new_end, start + min_length, end + offset)
+	offset += end - new_end
+	length = new_end - start
 
 
 ## the sound this clip plays. the whole file, offset and length decide which part of it gets heard
