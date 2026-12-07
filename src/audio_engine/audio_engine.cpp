@@ -188,20 +188,23 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
     auto decoder = std::make_unique<AudioDecoder>();
 
     if (!decoder->load(std_path, AudioDevice::sample_rate, AudioDevice::output_channels)) return nullptr;
-    if (source_offset_frame > 0.0L &&
+    if (!reversed && source_offset_frame > 0.0L &&
         !decoder->seek_to_frame(static_cast<ma_uint64>(source_offset_frame))) return nullptr;
 
-    return std::make_unique<AudioClip>(
+    const ma_uint64 clip_duration_frames = play_to_end_of_source
+        ? std::numeric_limits<ma_uint64>::max()
+        : static_cast<ma_uint64>(duration_frame);
+    auto clip = std::make_unique<AudioClip>(
         std::move(decoder),
         static_cast<ma_uint64>(start_frame),
         static_cast<ma_uint64>(source_offset_frame),
-        play_to_end_of_source
-            ? std::numeric_limits<ma_uint64>::max()
-            : static_cast<ma_uint64>(duration_frame),
+        clip_duration_frames,
         reversed,
-        static_cast<ma_uint64>(std::min(fade_in_frame, duration_frame)),
-        static_cast<ma_uint64>(std::min(fade_out_frame, duration_frame))
+        static_cast<ma_uint64>(std::min(fade_in_frame, static_cast<long double>(clip_duration_frames))),
+        static_cast<ma_uint64>(std::min(fade_out_frame, static_cast<long double>(clip_duration_frames)))
     );
+    if (reversed && !clip->prepare_reverse(AudioDevice::output_channels)) return nullptr;
+    return clip;
 }
 
 int AudioEngine::add_audio_clip(
