@@ -31,8 +31,43 @@ const int WIN_SIZE = 1024; // samples per slice, from rhythm slide 11 (the paper
 const int HOP_SIZE = 128; // samples between slice starts, same as the paper
 const double CURVE_RATE = SRATE / HOP_SIZE; // onset strength values per second (~344.5)
 const double PI = Math::PI;
+const int CURVE_WIN = 2048; // ~6s windows over the onset curve (paper sec 2.2)
+const int CURVE_HOP = 128; // ~0.37s between windows (same section)
+// histogram goes down to 25 instead of the papers 50 so the half tempo of 50-100 still exists
+const double BPM_MIN = 25.0;
+const double BPM_MAX = 200.0;
+const double BPM_STEP = 0.25;
+const int BPM_COUNT = 701; // 25 to 200 in 0.25 steps
 
 using Complex = std::complex<double>; // the fft needs real + imaginary parts, this just saves typing
+
+// np.arange(25, 200.25, 0.25) from the python, the BPM of each histogram bin
+std::vector<double> make_bpms() {
+    std::vector<double> bpms(BPM_COUNT);
+    for (int i = 0; i < BPM_COUNT; ++i) bpms[i] = BPM_MIN + i * BPM_STEP;
+    return bpms;
+}
+const std::vector<double> bpms = make_bpms();
+
+// np.sum
+double sum(const std::vector<double> &values) {
+    double total = 0.0;
+    for (double value : values) total += value;
+    return total;
+}
+
+// np.argmax, the index of the biggest value (the first one if theres a tie)
+int argmax(const std::vector<double> &values) {
+    int best = 0;
+    for (int i = 1; i < static_cast<int>(values.size()); ++i) {
+        if (values[i] > values[best]) best = i;
+    }
+    return best;
+}
+
+// np.round and pythons round() both round halves to the nearest even number (2.5 -> 2), and nearbyint does
+// the same I think. plain std::round would round 2.5 up to 3 instead and land in a different bin
+int round_half_even(double value) { return static_cast<int>(std::nearbyint(value)); }
 
 // the whole file as one channel at 44.1 kHz
 std::vector<double> load_mono(const String &path) {
@@ -138,12 +173,12 @@ std::vector<double> detect_onsets(std::vector<double> curve) {
     if (highest <= 0.0) return onsets; // totally flat, so no peaks
     for (double &value : curve) value /= highest;
 
-    // librosas default settings, in curve steps (each step is about 3 ms):
-    const int pre_max = 10; // looks back 30 ms for a bigger value
-    const int post_max = 1; // and 0 ms ahead. the +1 is librosa making the range include the spot itself I think
-    const int pre_avg = 34; // the average uses 100 ms back
-    const int post_avg = 35; // and 100 ms ahead (+1 again)
-    const int wait = 10; // after an onset, skips 30 ms before looking for the next one
+    // librosas default settings, in curve steps (each step is about 3ms):
+    const int pre_max = 10; // looks back 30ms for a bigger value
+    const int post_max = 1; // and 0ms ahead. the +1 is librosa making the range include the spot itself I think
+    const int pre_avg = 34; // the average uses 100ms back
+    const int post_avg = 35; // and 100ms ahead (+1 again)
+    const int wait = 10; // after an onset, skips 30ms before looking for the next one
     const double delta = 0.07; // how far above the average a peak has to stick out
 
     // librosas peak picker: walks along the curve, and a spot counts as an onset if its the biggest value around it
@@ -160,6 +195,202 @@ std::vector<double> detect_onsets(std::vector<double> curve) {
         }
     }
     return onsets;
+}
+
+// np.fft.irfft(spectrum, n) using pocketfft, turns rfft output back into n samples.
+// the 1.0 / n is the same scaling numpy does
+std::vector<double> irfft(const std::vector<Complex> &spectrum, size_t n) {
+    std::vector<double> samples(n);
+    pocketfft::c2r({n}, {sizeof(Complex)}, {sizeof(double)}, 0, pocketfft::BACKWARD, spectrum.data(), samples.data(), 1.0 / n);
+    return samples;
+}
+
+// tempo.py generalized_autocorrelation(): compares the window with shifted copies of itself, so gaps between
+// hits that keep repeating show up as big values. paper eq 2: A = DFT^-1(|DFT(OSS)|^k) with k = 0.5.
+// normal autocorrelation is k = 2, but the paper found smaller k gives narrower peaks (easier to tell lags apart)
+// and gets noisy if it goes too low, so the paper went with 0.5 as the middle ground
+std::vector<double> generalized_autocorrelation(const std::vector<double> &window) {
+    // zero padded to double length like the paper says, I think so the shifts dont wrap round and hit the start again
+    std::vector<double> padded = window;
+    padded.resize(2 * CURVE_WIN, 0.0);
+    std::vector<Complex> spectrum = rfft(padded);
+    for (Complex &value : spectrum) value = std::sqrt(std::abs(value)); // the ^0.5 part
+    std::vector<double> result = irfft(spectrum, 2 * CURVE_WIN);
+    result.resize(CURVE_WIN); // only the first half is needed, same as [:len(window)] in the python
+    return result;
+}
+
+// np.interp(x, xs, ys): draws straight lines between the (xs, ys) points and reads off the height at x.
+// xs has to go from small to big, and past either end it just uses the end value
+double interp(double x, const std::vector<double> &xs, const std::vector<double> &ys) {
+    if (x <= xs.front()) return ys.front();
+    if (x >= xs.back()) return ys.back();
+    // walks along until xs[right] is past x, so x sits between xs[left] and xs[right]
+    size_t right = 1;
+    while (xs[right] <= x) ++right;
+    const size_t left = right - 1;
+    const double t = (x - xs[left]) / (xs[right] - xs[left]); // how far along from left to right, 0 to 1
+    return ys[left] + t * (ys[right] - ys[left]);
+}
+
+// tempo.py lags_to_histogram(): paper eq 3, each lag is a BPM (60 / lag * curve rate), snapped to 0.25 BPM bins
+std::vector<double> lags_to_histogram(const std::vector<double> &autocorr) {
+    std::vector<double> sums(BPM_COUNT, 0.0), counts(BPM_COUNT, 0.0);
+    for (int lag = 1; lag < static_cast<int>(autocorr.size()); ++lag) {
+        const double bpm = 60.0 * CURVE_RATE / lag; // a gap of lag curve values, as beats per minute
+        if (bpm < BPM_MIN || bpm > BPM_MAX) continue;
+        const int bin = round_half_even((bpm - BPM_MIN) / BPM_STEP);
+        sums[bin] += autocorr[lag];
+        counts[bin] += 1.0;
+    }
+    // paper eq 4: lags that land in the same bin get averaged. bins with no lags get filled in from their neighbours (sec 2.2)
+    std::vector<double> filled_bpms, filled_values;
+    for (int bin = 0; bin < BPM_COUNT; ++bin) {
+        if (counts[bin] > 0.0) {
+            filled_bpms.push_back(bpms[bin]);
+            filled_values.push_back(sums[bin] / counts[bin]);
+        }
+    }
+    std::vector<double> histogram(BPM_COUNT);
+    for (int bin = 0; bin < BPM_COUNT; ++bin) histogram[bin] = interp(bpms[bin], filled_bpms, filled_values);
+    return histogram;
+}
+
+// tempo.py beat_histogram(): paper eq 5, the beat histogram (BH) is the lag histograms of every ~6s window added up
+std::vector<double> beat_histogram(const std::vector<double> &curve) {
+    std::vector<double> histogram(BPM_COUNT, 0.0);
+    for (int start = 0; start + CURVE_WIN <= static_cast<int>(curve.size()); start += CURVE_HOP) {
+        const std::vector<double> window(curve.begin() + start, curve.begin() + start + CURVE_WIN);
+        const std::vector<double> beats = lags_to_histogram(generalized_autocorrelation(window));
+        for (int bin = 0; bin < BPM_COUNT; ++bin) histogram[bin] += beats[bin];
+    }
+    return histogram;
+}
+
+// tempo.py enhance_harmonics(): paper eq 6, EBH(b) = BH(b) + BH(0.5 * b). the BH has peaks at multiples of the real
+// tempo, so adding the half tempo on top boosts the ones that line up with each other. then cut back to 50-200
+std::vector<double> enhance_harmonics(const std::vector<double> &histogram) {
+    std::vector<double> enhanced(BPM_COUNT);
+    for (int bin = 0; bin < BPM_COUNT; ++bin) {
+        if (bpms[bin] < 50.0) {
+            enhanced[bin] = 0.0;
+        } else {
+            enhanced[bin] = histogram[bin] + interp(0.5 * bpms[bin], bpms, histogram);
+        }
+    }
+    return enhanced;
+}
+
+// tempo.py find_peaks(): end of paper sec 2.2, the top 8 peaks between 50 and 180 BPM are the tempo candidates.
+// a bin only counts as a peak if it beats every bin within 1.5 BPM
+std::vector<double> find_peaks(const std::vector<double> &histogram, double low = 50.0, double high = 180.0, int count = 8) {
+    const int reach = 6; // 1.5 BPM in 0.25 steps
+    std::vector<int> peaks;
+    for (int i = 0; i < BPM_COUNT; ++i) {
+        if (bpms[i] < low || bpms[i] > high || histogram[i] <= 0.0) continue;
+        // biggest neighbour within reach on either side, not counting itself
+        double neighbours = -INFINITY; // starts as low as possible so any real value beats it
+        for (int j = std::max(0, i - reach); j <= std::min(BPM_COUNT - 1, i + reach); ++j) {
+            if (j != i) neighbours = std::max(neighbours, histogram[j]);
+        }
+        if (histogram[i] > neighbours) peaks.push_back(i);
+    }
+    // tallest first, like peaks.sort(key=lambda i: histogram[i], reverse=True) in the python. the [&](int a, int b)
+    // part is c++s version of that lambda. stable_sort keeps peaks that tie in their old order, same as python
+    std::stable_sort(peaks.begin(), peaks.end(), [&](int a, int b) { return histogram[a] > histogram[b]; });
+    std::vector<double> result;
+    for (int i = 0; i < std::min(count, static_cast<int>(peaks.size())); ++i) result.push_back(bpms[peaks[i]]);
+    return result;
+}
+
+// the two numbers pulse_train_scores gives back, like the tuple in the python
+struct PulseScores {
+    double best; // how well the best phase lines up
+    double variance; // how much that phase stands out from the others (a steady beat only lines up at one phase)
+};
+
+// tempo.py pulse_train_scores(): paper sec 2.3, slides an ideal beat at this period over the window and scores it
+PulseScores pulse_train_scores(const std::vector<double> &window, int period) {
+    std::vector<double> match(period, 0.0);
+    // paper eq 7: 4 full pulses one period apart. plus half weight ones 2 and 1.5 periods apart, which the paper says
+    // "capture the common integer relations based on meter". it doesnt say how many, so 4 of each like essentia does
+    const double spacings[3] = {1.0 * period, 2.0 * period, 1.5 * period};
+    const double weights[3] = {1.0, 0.5, 0.5};
+    // tries every start offset in one period since theres no way to know where the beat starts
+    for (int phase = 0; phase < period; ++phase) {
+        for (int k = 0; k < 4; ++k) {
+            for (int p = 0; p < 3; ++p) {
+                const int index = static_cast<int>(phase + k * spacings[p]); // rounds down like int() in python
+                if (index < CURVE_WIN) match[phase] += weights[p] * window[index]; // pulses past the end count as 0
+            }
+        }
+    }
+    // paper eq 8: the score is the max and the variance over every phase
+    PulseScores scores;
+    scores.best = match[argmax(match)];
+    // np.var: the average of how far each value is from the mean, squared
+    const double mean = sum(match) / period;
+    scores.variance = 0.0;
+    for (double value : match) scores.variance += (value - mean) * (value - mean);
+    scores.variance /= period;
+    return scores;
+}
+
+// tempo.py pulse_histogram(): in each window the 8 tempo candidates race their pulse trains against the
+// onset curve and the winner gets a vote. the votes add up into the pulse histogram (PBH, paper eq 10)
+std::vector<double> pulse_histogram(const std::vector<double> &curve) {
+    std::vector<double> histogram(BPM_COUNT, 0.0), running_beats(BPM_COUNT, 0.0);
+    for (int start = 0; start + CURVE_WIN <= static_cast<int>(curve.size()); start += CURVE_HOP) {
+        const std::vector<double> window(curve.begin() + start, curve.begin() + start + CURVE_WIN);
+        // candidates come from the beat histogram added up over every window so far (the cumulative BH in the papers fig 1)
+        const std::vector<double> beats = lags_to_histogram(generalized_autocorrelation(window));
+        for (int bin = 0; bin < BPM_COUNT; ++bin) running_beats[bin] += beats[bin];
+        const std::vector<double> candidates = find_peaks(enhance_harmonics(running_beats));
+        if (candidates.empty()) continue;
+
+        std::vector<double> max_scores(candidates.size()), var_scores(candidates.size());
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            const int period = round_half_even(60.0 * CURVE_RATE / candidates[i]); // BPM back to curve values
+            const PulseScores scores = pulse_train_scores(window, period);
+            max_scores[i] = scores.best;
+            var_scores[i] = scores.variance;
+        }
+        if (sum(max_scores) == 0.0 || sum(var_scores) == 0.0) continue; // silent window, nothing to vote on
+
+        // paper eq 9: max and variance are on totally different scales, so each gets scaled to add up to 1 before adding
+        std::vector<double> combined(candidates.size());
+        for (size_t i = 0; i < candidates.size(); ++i) {
+            combined[i] = max_scores[i] / sum(max_scores) + var_scores[i] / sum(var_scores);
+        }
+        const int best = argmax(combined);
+        // winners score goes into its 0.25 BPM bin, same bin math as lags_to_histogram
+        histogram[round_half_even((candidates[best] - BPM_MIN) / BPM_STEP)] += combined[best] / sum(combined);
+    }
+    return histogram;
+}
+
+// tempo.py octave_rule(): the doubling heuristic from paper sec 2.4 (eq 11). fixes "right beat, wrong octave" mixups
+// (like 200 instead of 100) by comparing the beat histograms top pick with the pulse histograms top 2
+double octave_rule(const std::vector<double> &enhanced, const std::vector<double> &pulses) {
+    const double beat_pick = bpms[argmax(enhanced)];
+    const std::vector<double> pulse_picks = find_peaks(pulses, BPM_MIN, BPM_MAX, 2);
+    if (pulse_picks.empty()) return beat_pick;
+    std::vector<double> picks = {beat_pick};
+    for (double pick : pulse_picks) picks.push_back(pick);
+    // checks every pair. if two are 2x apart (the paper allows 4% either way) its an octave mixup
+    for (size_t i = 0; i < picks.size(); ++i) {
+        for (size_t j = i + 1; j < picks.size(); ++j) {
+            const double lower = std::min(picks[i], picks[j]);
+            const double higher = std::max(picks[i], picks[j]);
+            if (std::abs(higher / (2.0 * lower) - 1.0) <= 0.04) {
+                // at or under 68 the lower one is probably half the real beat so its doubled, otherwise its kept.
+                // the paper got 68 from a tiny decision tree trained on the right answers
+                if (lower <= 68.0) return 2.0 * lower;
+                return lower;
+            }
+        }
+    }
+    return pulse_picks[0]; // no mixup, so the PBH top pick, which the paper found is usually the best guess
 }
 
 } // namespace
@@ -181,5 +412,12 @@ Dictionary TempoDetector::analyze(const String &path) {
     PackedFloat32Array onsets; // godot array so gdscript can read it
     for (double time : detect_onsets(curve)) onsets.push_back(static_cast<float>(time));
     result["onsets"] = onsets;
+    if (static_cast<int>(curve.size()) < CURVE_WIN) return result; // too short for even one ~6s window, so bpm stays 0
+
+    // same steps as main() in tempo.py
+    const std::vector<double> enhanced = enhance_harmonics(beat_histogram(curve));
+    const std::vector<double> pulses = pulse_histogram(curve);
+    result["first_guess"] = bpms[argmax(enhanced)];
+    result["bpm"] = octave_rule(enhanced, pulses);
     return result;
 }

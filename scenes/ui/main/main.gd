@@ -27,6 +27,8 @@ var _project_path := "" # where the project was last opened or saved, so save do
 
 
 func _ready() -> void:
+	var test: Dictionary = TempoDetector.analyze(ProjectSettings.globalize_path("res://test_audio.wav"))
+	print("bpm ", test.bpm, ", first guess ", test.first_guess, ", onsets ", test.onsets.size())
 	get_window().min_size = MIN_WINDOW_SIZE
 	_dark_theme = theme # set dark theme to the default start up theme
 
