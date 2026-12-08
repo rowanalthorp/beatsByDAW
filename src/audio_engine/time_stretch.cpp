@@ -13,15 +13,15 @@ static std::vector<float> hann(int N) {
     return w;
 }
 
-// normalized dot product of x[a..a+O) against y[b..b+O)
-static float corr(const float *a, const float *b, int O) {
-    double dot = 0.0, na = 0.0, nb = 0.0;
-    for (int i = 0; i < O; ++i) {
-        dot += static_cast<double>(a[i]) * b[i];
+// normalized dot product of x[a..a+O) against prev (whose norm is precomputed).
+// stride > 1 subsamples both for a cheaper rough score
+static float corr(const float *a, const float *prev, int O, double prev_norm, int stride = 1) {
+    double dot = 0.0, na = 0.0;
+    for (int i = 0; i < O; i += stride) {
+        dot += static_cast<double>(a[i]) * prev[i];
         na += static_cast<double>(a[i]) * a[i];
-        nb += static_cast<double>(b[i]) * b[i];
     }
-    return static_cast<float>(dot / (std::sqrt(na) * std::sqrt(nb) + 1e-8));
+    return static_cast<float>(dot / (std::sqrt(na) * prev_norm + 1e-8));
 }
 
 // wsola as per Verhelst & Roelands "Waveform Similarity Based Overlap-Add" [19],
@@ -51,17 +51,39 @@ std::vector<float> wsola_stretch(const std::vector<float> &x, double alpha, int 
             // the new frame at s overlaps what we already wrote by N - Hs samples
             const int O = N - Hs;
             if (O > 0) {
+                const float *prev = y.data() + s;
+                double nb = 0.0;
+                for (int i = 0; i < O; ++i) nb += static_cast<double>(prev[i]) * prev[i];
+                const double prev_norm = std::sqrt(nb);
+
                 const int lo = std::max(0, t_nom - delta);
                 const int hi = std::min(static_cast<int>(x.size()) - O, t_nom + delta);
                 if (hi > lo) {
-                    const float *prev = y.data() + s;
-                    float best = -1.0f;
-                    for (int cand = lo; cand <= hi; ++cand) {
-                        const float c = corr(x.data() + cand, prev, O);
-                        if (c > best) {
-                            best = c;
-                            tau = cand;
+                    // if the nominal spot already lines up, skip the whole search
+                    if (corr(x.data() + t_nom, prev, O, prev_norm) >= 0.97f) {
+                        tau = t_nom;
+                    } else {
+                        // coarse pass: every 2nd candidate scored on every 4th sample
+                        int best_tau = t_nom;
+                        float best = -1.0f;
+                        for (int cand = lo; cand <= hi; cand += 2) {
+                            const float c = corr(x.data() + cand, prev, O, prev_norm, 4);
+                            if (c > best) {
+                                best = c;
+                                best_tau = cand;
+                            }
                         }
+                        // fine pass: full-res scores around the coarse winner
+                        const int flo = std::max(lo, best_tau - 3);
+                        const int fhi = std::min(hi, best_tau + 3);
+                        for (int cand = flo; cand <= fhi; ++cand) {
+                            const float c = corr(x.data() + cand, prev, O, prev_norm);
+                            if (c > best) {
+                                best = c;
+                                best_tau = cand;
+                            }
+                        }
+                        tau = best_tau;
                     }
                 }
             }
