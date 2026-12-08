@@ -203,7 +203,7 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
         static_cast<ma_uint64>(std::min(fade_in_frame, static_cast<long double>(clip_duration_frames))),
         static_cast<ma_uint64>(std::min(fade_out_frame, static_cast<long double>(clip_duration_frames)))
     );
-    if (reversed && !clip->prepare_reverse(AudioDevice::output_channels)) return nullptr;
+    if (clip->needs_prepare() && !clip->prepare_transform(AudioDevice::output_channels)) return nullptr;
     return clip;
 }
 
