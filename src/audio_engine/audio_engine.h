@@ -53,7 +53,7 @@ namespace godot {
             );
             bool set_track_volume(int track_id, float volume);
             bool set_track_pan(int track_id, float pan);
-            bool set_track_delay(int track_id, bool enabled, float time, float feedback, float mix);
+            bool set_track_echo(int track_id, bool enabled, float time, float feedback, float mix);
             void set_master_volume(float volume);
             int export_wav(const String &path, double duration_seconds);
             int start_audio_sources();

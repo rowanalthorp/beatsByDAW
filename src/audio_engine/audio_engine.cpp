@@ -279,7 +279,7 @@ bool AudioEngine::set_track_pan(int track_id, float pan) {
     return audio_device.set_track_pan(track_id, pan);
 }
 
-bool AudioEngine::set_track_delay(int track_id, bool enabled, float time, float feedback, float mix) {
+bool AudioEngine::set_track_echo(int track_id, bool enabled, float time, float feedback, float mix) {
     if (playback_started) return false;
     TrackChannel *track = find_track(track_id);
     if (track == nullptr) return false;
