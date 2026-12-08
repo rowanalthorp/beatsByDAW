@@ -56,8 +56,8 @@ void AudioEngine::_bind_methods() {
     ClassDB::bind_method(D_METHOD("set_track_volume", "track_id", "volume"), &AudioEngine::set_track_volume);
     ClassDB::bind_method(D_METHOD("set_track_pan", "track_id", "pan"), &AudioEngine::set_track_pan);
     ClassDB::bind_method(
-        D_METHOD("set_track_delay", "track_id", "enabled", "time", "feedback", "mix"),
-        &AudioEngine::set_track_delay
+        D_METHOD("set_track_echo", "track_id", "enabled", "time", "feedback", "mix"),
+        &AudioEngine::set_track_echo
     );
     ClassDB::bind_method(D_METHOD("set_master_volume", "volume"), &AudioEngine::set_master_volume);
     ClassDB::bind_method(D_METHOD("export_wav", "path", "duration_seconds"), &AudioEngine::export_wav);
