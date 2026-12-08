@@ -25,14 +25,16 @@ void AudioEngine::_bind_methods() {
             "duration_seconds",
             "reversed",
             "fade_in_seconds",
-            "fade_out_seconds"
+            "fade_out_seconds",
+            "stretch"
         ),
         &AudioEngine::add_audio_clip,
         DEFVAL(0.0),
         DEFVAL(-1.0),
         DEFVAL(false),
         DEFVAL(0.0),
-        DEFVAL(0.0)
+        DEFVAL(0.0),
+        DEFVAL(1.0)
     );
     ClassDB::bind_method(
         D_METHOD(
@@ -44,14 +46,16 @@ void AudioEngine::_bind_methods() {
             "duration_seconds",
             "reversed",
             "fade_in_seconds",
-            "fade_out_seconds"
+            "fade_out_seconds",
+            "stretch"
         ),
         &AudioEngine::add_audio_clip_to_track,
         DEFVAL(0.0),
         DEFVAL(-1.0),
         DEFVAL(false),
         DEFVAL(0.0),
-        DEFVAL(0.0)
+        DEFVAL(0.0),
+        DEFVAL(1.0)
     );
     ClassDB::bind_method(D_METHOD("set_track_volume", "track_id", "volume"), &AudioEngine::set_track_volume);
     ClassDB::bind_method(D_METHOD("set_track_pan", "track_id", "pan"), &AudioEngine::set_track_pan);
@@ -150,14 +154,17 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
     double duration_seconds,
     bool reversed,
     double fade_in_seconds,
-    double fade_out_seconds
+    double fade_out_seconds,
+    double stretch
 ) {
     if (!std::isfinite(timeline_start_seconds) || timeline_start_seconds < 0.0 ||
         !std::isfinite(source_offset_seconds) || source_offset_seconds < 0.0 ||
         !std::isfinite(duration_seconds) || (duration_seconds != -1.0 && duration_seconds <= 0.0) ||
         !std::isfinite(fade_in_seconds) || fade_in_seconds < 0.0 ||
         !std::isfinite(fade_out_seconds) || fade_out_seconds < 0.0 ||
-        (reversed && duration_seconds == -1.0)) return nullptr;
+        !std::isfinite(stretch) || stretch <= 0.0 ||
+        (reversed && duration_seconds == -1.0) ||
+        (stretch != 1.0 && duration_seconds == -1.0)) return nullptr;
 
     const long double start_frame = std::round(
         static_cast<long double>(timeline_start_seconds) * AudioDevice::sample_rate
@@ -205,7 +212,8 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
         clip_duration_frames,
         reversed,
         static_cast<ma_uint64>(std::min(fade_in_frame, static_cast<long double>(clip_duration_frames))),
-        static_cast<ma_uint64>(std::min(fade_out_frame, static_cast<long double>(clip_duration_frames)))
+        static_cast<ma_uint64>(std::min(fade_out_frame, static_cast<long double>(clip_duration_frames))),
+        stretch
     );
     if (clip->needs_prepare() && !clip->prepare_transform(AudioDevice::output_channels)) return nullptr;
     return clip;
@@ -218,7 +226,8 @@ int AudioEngine::add_audio_clip(
     double duration_seconds,
     bool reversed,
     double fade_in_seconds,
-    double fade_out_seconds
+    double fade_out_seconds,
+    double stretch
 ) {
     if (playback_started) return -1;
 
@@ -229,7 +238,8 @@ int AudioEngine::add_audio_clip(
         duration_seconds,
         reversed,
         fade_in_seconds,
-        fade_out_seconds
+        fade_out_seconds,
+        stretch
     );
     if (clip == nullptr) return -1;
 
@@ -247,7 +257,8 @@ bool AudioEngine::add_audio_clip_to_track(
     double duration_seconds,
     bool reversed,
     double fade_in_seconds,
-    double fade_out_seconds
+    double fade_out_seconds,
+    double stretch
 ) {
     if (playback_started) return false;
 
@@ -261,7 +272,8 @@ bool AudioEngine::add_audio_clip_to_track(
         duration_seconds,
         reversed,
         fade_in_seconds,
-        fade_out_seconds
+        fade_out_seconds,
+        stretch
     );
     if (clip == nullptr) return false;
 
