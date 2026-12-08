@@ -24,8 +24,8 @@ void TrackChannel::mix_frames(
     ma_uint32 frame_count,
     ma_uint32 channels
 ) {
-    const std::size_t sample_count = static_cast<std::size_t>(frame_count) * channels;
-    std::memset(output, 0, sample_count * sizeof(float));
+    const std::size_t sample_count = to_sample_count(frame_count, channels);
+    clear_samples(output, sample_count);
 
     const bool clips_finished = std::all_of(
         clips.begin(),
@@ -50,7 +50,8 @@ void TrackChannel::mix_frames(
     }
 
     ma_delay_process_pcm_frames(&delay, clip_buffer, output, frame_count);
-    for (std::size_t sample = 0; sample < sample_count; ++sample) {
+    std::size_t sample = 0;
+    for (; sample < sample_count; ++sample) {
         output[sample] = output[sample] * (1.0f - delay_mix) + clip_buffer[sample] * delay_mix;
     }
 }
@@ -63,7 +64,7 @@ bool TrackChannel::seek_to_timeline_frame(ma_uint64 timeline_frame) {
     }
     if (delay_initialized) {
         const std::size_t sample_count =
-            static_cast<std::size_t>(delay.bufferSizeInFrames) * delay.config.channels;
+            to_sample_count(delay.bufferSizeInFrames, delay.config.channels);
         std::fill(delay.pBuffer, delay.pBuffer + sample_count, 0.0f);
         delay.cursor = 0;
     }

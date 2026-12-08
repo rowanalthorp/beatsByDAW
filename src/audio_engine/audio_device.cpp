@@ -34,8 +34,7 @@ ma_result AudioDevice::render_to_wav(const std::string &path, ma_uint64 frame_co
     ma_result result = ma_encoder_init_file(path.c_str(), &config, &encoder);
     if (result != MA_SUCCESS) return result;
 
-    constexpr ma_uint32 max_chunk_frames = 1024;
-    std::vector<float> output(static_cast<std::size_t>(max_chunk_frames) * output_channels);
+    std::vector<float> output(to_sample_count(max_chunk_frames, output_channels));
     std::vector<std::int16_t> pcm_output(output.size());
     ma_uint64 rendered_frames = 0;
     while (rendered_frames < frame_count) {
@@ -44,10 +43,10 @@ ma_result AudioDevice::render_to_wav(const std::string &path, ma_uint64 frame_co
             frame_count - rendered_frames
         ));
         mixer.mix_it_groovy_style(output.data(), chunk_frames);
-        const std::size_t sample_count = static_cast<std::size_t>(chunk_frames) * output_channels;
+        const std::size_t sample_count = to_sample_count(chunk_frames, output_channels);
         for (std::size_t sample = 0; sample < sample_count; ++sample) {
             const float value = std::clamp(output[sample], -1.0f, 1.0f);
-            const float scale = value < 0.0f ? 32768.0f : 32767.0f;
+            const float scale = value < 0.0f ? 32768.0f : 32767.0f; // yes... Lord Claudius suggested these nums, so we ballin...
             pcm_output[sample] = static_cast<std::int16_t>(std::lround(value * scale));
         }
         ma_uint64 frames_written = 0;
@@ -150,16 +149,11 @@ void AudioDevice::data_callback(
     auto *audio_device = static_cast<AudioDevice *>(device->pUserData); // Imma be real this line some AI magic 🙏
 
     const std::size_t channels = device -> playback.channels;
-    const std::size_t sample_count = static_cast<std::size_t>(frame_count) * channels;
+    const std::size_t sample_count = to_sample_count(frame_count, channels);
     float *cast_output_float = static_cast<float *>(output);
 
-    if (audio_device == nullptr) {
-        std::memset(output, 0, sample_count * sizeof(float));
-        return;
-    }
-
-    if (audio_device->finished.load()) {
-        std::memset(output, 0, sample_count * sizeof(float));
+    if (audio_device == nullptr || audio_device->finished.load()) {
+        clear_samples(cast_output_float, sample_count);
         return;
     }
 
