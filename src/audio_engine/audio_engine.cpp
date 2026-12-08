@@ -55,6 +55,10 @@ void AudioEngine::_bind_methods() {
     );
     ClassDB::bind_method(D_METHOD("set_track_volume", "track_id", "volume"), &AudioEngine::set_track_volume);
     ClassDB::bind_method(D_METHOD("set_track_pan", "track_id", "pan"), &AudioEngine::set_track_pan);
+    ClassDB::bind_method(
+        D_METHOD("set_track_delay", "track_id", "enabled", "time", "feedback", "mix"),
+        &AudioEngine::set_track_delay
+    );
     ClassDB::bind_method(D_METHOD("set_master_volume", "volume"), &AudioEngine::set_master_volume);
     ClassDB::bind_method(D_METHOD("export_wav", "path", "duration_seconds"), &AudioEngine::export_wav);
     ClassDB::bind_method(D_METHOD("start_audio_sources"), &AudioEngine::start_audio_sources);
@@ -275,6 +279,20 @@ bool AudioEngine::set_track_pan(int track_id, float pan) {
     return audio_device.set_track_pan(track_id, pan);
 }
 
+bool AudioEngine::set_track_delay(int track_id, bool enabled, float time, float feedback, float mix) {
+    if (playback_started) return false;
+    TrackChannel *track = find_track(track_id);
+    if (track == nullptr) return false;
+    return track->set_delay(
+        enabled,
+        time,
+        feedback,
+        mix,
+        AudioDevice::sample_rate,
+        AudioDevice::output_channels
+    );
+}
+
 void AudioEngine::set_master_volume(float volume) {
     if (!playback_started && std::isfinite(volume)) {
         audio_device.set_master_volume(volume);
@@ -292,7 +310,15 @@ int AudioEngine::export_wav(const String &path, double duration_seconds) {
     const std::string std_path = path.utf8().get_data();
     const int stop_result = audio_device.stop();
     if (stop_result != MA_SUCCESS) return stop_result;
-    return static_cast<int>(audio_device.render_to_wav(std_path, static_cast<ma_uint64>(frame_count)));
+    ma_uint64 tail_frames = 0;
+    for (const std::unique_ptr<TrackChannel> &track : tracks) {
+        if (track != nullptr) {
+            tail_frames = std::max(tail_frames, track->get_delay_tail_frames());
+        }
+    }
+    const ma_uint64 render_frames = static_cast<ma_uint64>(frame_count);
+    if (render_frames > std::numeric_limits<ma_uint64>::max() - tail_frames) return -1;
+    return static_cast<int>(audio_device.render_to_wav(std_path, render_frames + tail_frames));
 }
 
 int AudioEngine::start_audio_sources() {
