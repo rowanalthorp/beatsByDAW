@@ -24,6 +24,8 @@ static float corr(const float *a, const float *b, int O) {
     return static_cast<float>(dot / (std::sqrt(na) * std::sqrt(nb) + 1e-8));
 }
 
+// wsola as per Verhelst & Roelands "Waveform Similarity Based Overlap-Add" [19],
+// implementation follows the FMP notebooks [17]
 std::vector<float> wsola_stretch(const std::vector<float> &x, double alpha, int N) {
     if (x.empty() || alpha <= 0.0) return {};
     if (alpha == 1.0) return x;
