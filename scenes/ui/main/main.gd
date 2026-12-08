@@ -1,7 +1,7 @@
 extends Control
 
 enum FileMenuId { NEW, OPEN, SAVE, IMPORT_AUDIO, EXPORT }
-enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE }
+enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE, STRETCH }
 enum ViewMenuId { LIGHT_THEME, RULER_SECONDS }
 
 const MIN_WINDOW_SIZE := Vector2i(1024, 576)
@@ -24,6 +24,8 @@ var _import_dialog: FileDialog # made the first time Import Audio is pressed, th
 var _export_dialog: FileDialog # made the first time Export is pressed, then reused
 var _project_dialog: FileDialog # open and save share one, made the first time either is used
 var _project_path := "" # where the project was last opened or saved, so save doesnt ask every time
+var _stretch_dialog: ConfirmationDialog # made the first time Stretch Clip is pressed, then reused
+var _stretch_spin: SpinBox # the value box inside _stretch_dialog
 
 
 func _ready() -> void:
@@ -135,6 +137,8 @@ func _on_edit_menu_id_pressed(id: int) -> void:
 			Session.paste()
 		EditMenuId.REVERSE:
 			Session.reverse_selected()
+		EditMenuId.STRETCH:
+			_show_stretch_dialog()
 
 
 ## undo/redo say what they'll undo/redo, like "Undo Move Clip", and grey out when there's nothing to
@@ -208,6 +212,29 @@ func _fit_roll_to_clip() -> void:
 	_piano_roll.usable_beats = beats
 	_piano_roll.bars = maxi(1, ceili(beats / _piano_roll.beats_per_bar))
 	_piano_roll.queue_redraw()
+
+
+## the stretch amount box for the selected audio clip. same lazy dialog pattern as the file pickers
+func _show_stretch_dialog() -> void:
+	var clip := Session.selected_clip as AudioClipData
+	if clip == null:
+		return # only audio clips stretch, instrument clips have transpose in the piano roll
+	if _stretch_dialog == null:
+		_stretch_dialog = ConfirmationDialog.new()
+		_stretch_dialog.title = "Stretch Clip"
+		_stretch_spin = SpinBox.new()
+		_stretch_spin.min_value = 0.25
+		_stretch_spin.max_value = 4.0
+		_stretch_spin.step = 0.05
+		_stretch_dialog.add_child(_stretch_spin)
+		_stretch_dialog.confirmed.connect(_on_stretch_confirmed)
+		add_child(_stretch_dialog)
+	_stretch_spin.value = clip.stretch
+	_stretch_dialog.popup_centered()
+
+
+func _on_stretch_confirmed() -> void:
+	Session.set_stretch_selected(_stretch_spin.value)
 
 
 ## opens the file picker. picking a file hands its path to Session.import_audio
