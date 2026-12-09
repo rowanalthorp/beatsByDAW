@@ -232,7 +232,10 @@ func set_stretch_selected(value: float) -> void:
 	if clip == null:
 		return # only audio clips, instrument clips have notes instead
 	var before := snapshot()
+	# grows or shrinks the clip so it still plays the same part of the file, just slower or faster
+	clip.length *= value / clip.stretch
 	clip.stretch = value
+	song_length_changed.emit() # a slower clip can make the song longer
 	save_undo_step("Stretch Clip", before)
 
 

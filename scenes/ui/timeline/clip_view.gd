@@ -95,7 +95,7 @@ func _refresh() -> void:
 	if clip is AudioClipData:
 		var tempo := ClipTempo.for_clip(clip, _refresh) # null till its found, then this runs again
 		if tempo and tempo.bpm > 0.0:
-			%ClipName.text += " (%s BPM)" % tempo.bpm
+			%ClipName.text += " (%s BPM)" % (tempo.bpm / clip.stretch) # slowed down means fewer beats a minute
 	# Only touch the left/right edges. Top/bottom stay anchored 4 px inside the lane.
 	# minus the scroll so clips slide left as you scroll right
 	offset_left = (clip.start - Session.scroll_seconds) * Session.pixels_per_second
@@ -144,7 +144,8 @@ func _draw_waveform() -> void:
 	var waveform := WaveformPeaks.for_clip(audio_clip, queue_redraw)
 	if waveform == null:
 		return # still measuring, it calls queue_redraw when done
-	var pps := Session.pixels_per_second
+	# pixels per second of the file. a stretched clip spreads each second of the file over more or less pixels
+	var pps := Session.pixels_per_second * audio_clip.stretch
 	# zoomed out, use a smaller level so a pixel is only 1 or 2 blocks
 	var level := 0
 	var blocks_per_second := waveform.blocks_per_second
@@ -163,7 +164,7 @@ func _draw_waveform() -> void:
 		# where this column starts in the file. offset skips what a left trim hid
 		var file_time := clip.offset + x / pps
 		if audio_clip.reversed:
-			file_time = clip.offset + clip.length - (x + 1) / pps # backwards, the left edge is the end
+			file_time = clip.offset + clip.length / audio_clip.stretch - (x + 1) / pps # backwards, the left edge is the end
 		var first_block := maxi(int(file_time * blocks_per_second), 0)
 		if first_block >= peaks.size():
 			continue # past the end of the file
@@ -228,7 +229,6 @@ func _draw_fade(silent: Vector2, full: Vector2) -> void:
 	draw_colored_polygon([silent, Vector2(silent.x, full.y), full], Color(0.0, 0.0, 0.0, 0.35))
 	draw_line(silent, full, Color.WHITE, 1.5, true)
 
-
 ## a faint line where each note or hit starts, when its turned on in the View menu
 func _draw_onsets() -> void:
 	var audio_clip := clip as AudioClipData
@@ -242,8 +242,8 @@ func _draw_onsets() -> void:
 		# onsets are seconds into the file, same flip as the waveform for reversed clips
 		var seconds := onset - clip.offset
 		if audio_clip.reversed:
-			seconds = clip.offset + clip.length - onset
-		var x := seconds * Session.pixels_per_second
+			seconds = clip.offset + clip.length / audio_clip.stretch - onset
+		var x := seconds * Session.pixels_per_second * audio_clip.stretch # same pixels per second as the waveform
 		if x >= 0.0 and x <= size.x: # skips the ones a trim hid
 			lines.append(Vector2(x, WAVEFORM_TOP))
 			lines.append(Vector2(x, size.y - WAVEFORM_BOTTOM_GAP))

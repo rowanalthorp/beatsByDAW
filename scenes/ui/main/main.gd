@@ -185,9 +185,10 @@ func _use_clip_tempo() -> void:
 	else:
 		# same as typing it in the tempo box (project_bar.gd)
 		var before := Session.snapshot()
-		Session.project.bpm = tempo.bpm
+		var bpm := tempo.bpm / clip.stretch # slowed down means fewer beats a minute
+		Session.project.bpm = bpm
 		Session.save_undo_step("Use Clip Tempo", before)
-		%ProjectBar.show_result("Tempo set to %s BPM" % tempo.bpm, true)
+		%ProjectBar.show_result("Tempo set to %s BPM" % bpm, true)
 
 
 # toggle between light and dark mode
