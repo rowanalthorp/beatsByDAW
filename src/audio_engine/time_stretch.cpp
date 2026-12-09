@@ -39,9 +39,9 @@ std::vector<float> wsola_stretch(const std::vector<float> &x, double alpha, int 
     std::vector<float> y(static_cast<size_t>(n_frames) * Hs + N, 0.0f);
     std::vector<float> norm(y.size(), 0.0f);
 
-    // pad so the last frame can read past the end
+    // pad so the last frame plus the correlation overlap can read past the end
     std::vector<float> xp(x.begin(), x.end());
-    xp.resize(x.size() + N, 0.0f);
+    xp.resize(x.size() + N + Ha, 0.0f);
 
     for (int m = 0; m < n_frames; ++m) {
         const int t_nom = m * Ha;
@@ -59,15 +59,16 @@ std::vector<float> wsola_stretch(const std::vector<float> &x, double alpha, int 
                 const int lo = std::max(0, t_nom - delta);
                 const int hi = std::min(static_cast<int>(x.size()) - O, t_nom + delta);
                 if (hi > lo) {
-                    // if the nominal spot already lines up, skip the whole search
-                    if (corr(x.data() + t_nom, prev, O, prev_norm) >= 0.97f) {
+                    // corr reads go through the padded copy - t_nom can point past
+                    // the real end on the last frames
+                    if (corr(xp.data() + t_nom, prev, O, prev_norm) >= 0.97f) {
                         tau = t_nom;
                     } else {
                         // coarse pass: every 2nd candidate scored on every 4th sample
                         int best_tau = t_nom;
                         float best = -1.0f;
                         for (int cand = lo; cand <= hi; cand += 2) {
-                            const float c = corr(x.data() + cand, prev, O, prev_norm, 4);
+                            const float c = corr(xp.data() + cand, prev, O, prev_norm, 4);
                             if (c > best) {
                                 best = c;
                                 best_tau = cand;
@@ -77,7 +78,7 @@ std::vector<float> wsola_stretch(const std::vector<float> &x, double alpha, int 
                         const int flo = std::max(lo, best_tau - 3);
                         const int fhi = std::min(hi, best_tau + 3);
                         for (int cand = flo; cand <= fhi; ++cand) {
-                            const float c = corr(x.data() + cand, prev, O, prev_norm);
+                            const float c = corr(xp.data() + cand, prev, O, prev_norm);
                             if (c > best) {
                                 best = c;
                                 best_tau = cand;

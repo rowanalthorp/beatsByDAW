@@ -7,7 +7,7 @@
 
 class MixerCore {
     public :
-        MixerCore(ma_uint32 channels = 2, ma_uint32 max_chunk_frames = 1024);
+        MixerCore(ma_uint32 channels = 2, ma_uint32 max_chunk_frames = 1024); // NOte: currently declaring max_chunk_frames in audio_device too
         ~MixerCore();
         void add_track(TrackChannel *track);
         void clear_tracks();

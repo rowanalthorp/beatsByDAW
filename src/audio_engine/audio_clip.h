@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio_decoder.h"
+#include "helper.h" 
 #include <memory>
 #include <vector>
 
