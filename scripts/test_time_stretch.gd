@@ -33,4 +33,13 @@ func _initialize() -> void:
 	var track2: int = engine2.add_track()
 	engine2.add_audio_clip_to_track(track2, path, 0.0, 0.0, 20.0, false, 0.0, 0.0, 2.0)
 	print("20s source at 2x prep+add took %d ms" % (Time.get_ticks_msec() - t0))
+
+	# regression: big stretch ratios used to read past the source buffer and crash.
+	# ends of the clip are the danger zone so stretch the whole file
+	var engine3 = ClassDB.instantiate("AudioEngine")
+	root.add_child(engine3)
+	var track3: int = engine3.add_track()
+	for ratio in [3.0, 4.0, 0.25]:
+		print("stretch %s: " % ratio, engine3.add_audio_clip_to_track(
+			track3, path, 0.0, 0.0, 45.0, false, 0.0, 0.0, ratio))
 	quit(0 if result == 0 else 1)
