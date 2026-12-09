@@ -30,8 +30,8 @@ AudioClip::~AudioClip() {}
 
 ma_uint64 AudioClip::read_frames(void *buffer, ma_uint64 frame_count) {
     if (!is_loaded() || finished) return 0;
-    const ma_uint64 remaining_frames = duration_frames == std::numeric_limits<ma_uint64>::max()
-        ? std::numeric_limits<ma_uint64>::max()
+    const ma_uint64 remaining_frames = duration_frames == maxInt64
+        ? maxInt64
         : duration_frames - position_frames;
     const ma_uint64 frames_to_read = std::min(frame_count, remaining_frames);
     if (frames_to_read == 0) {
@@ -42,7 +42,7 @@ ma_uint64 AudioClip::read_frames(void *buffer, ma_uint64 frame_count) {
     const ma_uint64 frames_read = decoder->read_frames(buffer, frames_to_read);
     position_frames += frames_read;
     if (frames_read < frames_to_read ||
-        (duration_frames != std::numeric_limits<ma_uint64>::max() &&
+        (duration_frames != maxInt64 &&
             position_frames == duration_frames)) finished = true;
     return frames_read;
 }
@@ -54,17 +54,17 @@ bool AudioClip::prepare_transform(ma_uint32 channels) {
         return false;
     }
 
-    prepared_samples.resize(static_cast<std::size_t>(duration_frames) * channels);
+    prepared_samples.resize(to_sample_count(duration_frames, channels));
     ma_uint64 frames_read = decoder->read_frames(prepared_samples.data(), duration_frames);
-    prepared_samples.resize(static_cast<std::size_t>(frames_read) * channels);
+    prepared_samples.resize(to_sample_count(frames_read, channels));
 
     if (reversed) {
         for (ma_uint64 frame = 0; frame < frames_read / 2; ++frame) {
             const ma_uint64 opposite_frame = frames_read - frame - 1;
             for (ma_uint32 channel = 0; channel < channels; ++channel) {
                 std::swap(
-                    prepared_samples[static_cast<std::size_t>(frame) * channels + channel],
-                    prepared_samples[static_cast<std::size_t>(opposite_frame) * channels + channel]
+                    prepared_samples[to_sample_count(frame, channels) + channel],
+                    prepared_samples[to_sample_count(opposite_frame, channels) + channel]
                 );
             }
         }
@@ -79,14 +79,14 @@ bool AudioClip::prepare_transform(ma_uint32 channels) {
             std::vector<float> mono(static_cast<std::size_t>(frames_read));
             for (ma_uint64 frame = 0; frame < frames_read; ++frame) {
                 mono[static_cast<std::size_t>(frame)] =
-                    prepared_samples[static_cast<std::size_t>(frame) * channels + channel];
+                    prepared_samples[to_sample_count(frame, channels) + channel];
             }
             stretched_channels[channel] = wsola_stretch(mono, stretch);
             stretched_frames = std::max<ma_uint64>(
                 stretched_frames, stretched_channels[channel].size()
             );
         }
-        prepared_samples.assign(static_cast<std::size_t>(stretched_frames) * channels, 0.0f);
+        prepared_samples.assign(to_sample_count(stretched_frames, channels), 0.0f);
         for (ma_uint32 channel = 0; channel < channels; ++channel) {
             const std::vector<float> &mono = stretched_channels[channel];
             for (std::size_t frame = 0; frame < mono.size(); ++frame) {
@@ -96,6 +96,7 @@ bool AudioClip::prepare_transform(ma_uint32 channels) {
         frames_read = stretched_frames;
     }
 
+    if (frames_read == 0) return false;
     duration_frames = frames_read;
     fade_in_frames = std::min(fade_in_frames, duration_frames);
     fade_out_frames = std::min(fade_out_frames, duration_frames);
@@ -109,14 +110,14 @@ ma_uint64 AudioClip::read_prepared_frames(
     ma_uint32 channels
 ) {
     const ma_uint64 frames_read = std::min(frame_count, duration_frames - source_frame);
-    const std::size_t sample_count = static_cast<std::size_t>(frames_read) * channels;
-    const std::size_t sample_offset = static_cast<std::size_t>(source_frame) * channels;
+    const std::size_t sample_count = to_sample_count(frames_read, channels);
+    const std::size_t sample_offset = to_sample_count(source_frame, channels);
     std::memcpy(buffer, prepared_samples.data() + sample_offset, sample_count * sizeof(float));
 
     position_frames = source_frame + frames_read;
     if (frames_read < frame_count ||
-        (duration_frames != std::numeric_limits<ma_uint64>::max() &&
-            position_frames == duration_frames)) {
+        (duration_frames != maxInt64 &&
+        position_frames == duration_frames)) {
         finished = true;
     }
     return frames_read;
@@ -132,20 +133,20 @@ void AudioClip::mix_frames(
     if (finished) return;
 
     const ma_uint64 block_end_frame =
-        frame_count > std::numeric_limits<ma_uint64>::max() - block_start_frame
-        ? std::numeric_limits<ma_uint64>::max()
+        frame_count > maxInt64 - block_start_frame
+        ? maxInt64
         : block_start_frame + frame_count;
     if (block_end_frame <= timeline_start_frame) return;
 
     const ma_uint64 overlap_start_frame = std::max(block_start_frame, timeline_start_frame);
     const ma_uint64 source_frame = overlap_start_frame - timeline_start_frame;
-    if (duration_frames != std::numeric_limits<ma_uint64>::max() &&
+    if (duration_frames != maxInt64 &&
         source_frame >= duration_frames) {
         return;
     }
 
     ma_uint64 frames_to_read = block_end_frame - overlap_start_frame;
-    if (duration_frames != std::numeric_limits<ma_uint64>::max()) {
+    if (duration_frames != maxInt64) {
         frames_to_read = std::min(frames_to_read, duration_frames - source_frame);
     }
     if (frames_to_read == 0) return;
@@ -162,21 +163,23 @@ void AudioClip::mix_frames(
     }
 
     const std::size_t output_offset =
-        static_cast<std::size_t>(overlap_start_frame - block_start_frame) * channels;
-    for (ma_uint64 frame = 0; frame < frames_read; ++frame) {
+        to_sample_count(overlap_start_frame - block_start_frame, channels);
+    ma_uint64 frame = 0;
+    for (; frame < frames_read; ++frame) {
         const ma_uint64 clip_frame = source_frame + frame;
         float gain = 1.0f;
         if (fade_in_frames > 0 && clip_frame < fade_in_frames) {
             gain *= static_cast<float>(clip_frame) / static_cast<float>(fade_in_frames);
         }
-        if (fade_out_frames > 0 && duration_frames != std::numeric_limits<ma_uint64>::max()) {
+        if (fade_out_frames > 0 && duration_frames != maxInt64) {
             const ma_uint64 frames_remaining = duration_frames - clip_frame;
             if (frames_remaining < fade_out_frames) {
                 gain *= static_cast<float>(frames_remaining) / static_cast<float>(fade_out_frames);
             }
         }
-        for (ma_uint32 channel = 0; channel < channels; ++channel) {
-            const std::size_t sample = static_cast<std::size_t>(frame) * channels + channel;
+        ma_uint32 channel = 0;
+        for (; channel < channels; ++channel) {
+            const std::size_t sample = to_sample_count(frame, channels) + channel;
             output[output_offset + sample] += scratch[sample] * gain;
         }
     }
@@ -188,7 +191,7 @@ bool AudioClip::seek_to_timeline_frame(ma_uint64 timeline_frame) {
     const ma_uint64 frame_index = timeline_frame > timeline_start_frame
         ? timeline_frame - timeline_start_frame
         : 0;
-    if (duration_frames != std::numeric_limits<ma_uint64>::max() &&
+    if (duration_frames != maxInt64 &&
         frame_index >= duration_frames) {
         position_frames = duration_frames;
         finished = true;
@@ -201,7 +204,7 @@ bool AudioClip::seek_to_timeline_frame(ma_uint64 timeline_frame) {
         return true;
     }
 
-    if (frame_index > std::numeric_limits<ma_uint64>::max() - source_offset_frame) return false;
+    if (frame_index > maxInt64 - source_offset_frame) return false;
     if (!decoder->seek_to_frame(source_offset_frame + frame_index)) return false;
     position_frames = frame_index;
     finished = false;

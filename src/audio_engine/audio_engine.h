@@ -2,6 +2,7 @@
 
 #include "audio_device.h"
 #include "track_channel.h"
+#include "helper.h"
 #include <godot_cpp/classes/node.hpp>
 #include <godot_cpp/variant/string.hpp>
 #include <memory>

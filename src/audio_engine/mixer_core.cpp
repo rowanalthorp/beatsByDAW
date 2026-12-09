@@ -5,8 +5,8 @@
 MixerCore::MixerCore(ma_uint32 p_channels, ma_uint32 p_max_chunk_frames)
     : channels(p_channels),
         max_chunk_frames(std::max<ma_uint32>(1, p_max_chunk_frames)),
-        track_buffer(static_cast<std::size_t>(p_channels) * max_chunk_frames),
-        clip_buffer(static_cast<std::size_t>(p_channels) * max_chunk_frames) {
+        track_buffer(to_sample_count(max_chunk_frames, p_channels)),
+        clip_buffer(to_sample_count(max_chunk_frames, p_channels)) {
 }
 MixerCore::~MixerCore() { clear_tracks(); }
 
@@ -52,8 +52,8 @@ bool MixerCore::seek_to_timeline_frame(ma_uint64 frame) {
 }
 
 bool MixerCore::mix_it_groovy_style(float *output, ma_uint32 frame_count) {
-    const std::size_t sample_count = static_cast<std::size_t>(frame_count) * channels;
-    std::memset(output, 0, sample_count * sizeof(float));
+    const std::size_t sample_count = to_sample_count(frame_count, channels);
+    clear_samples(output, sample_count);
     const ma_uint64 block_start_frame = timeline_frame_cursor.load();
 
     const bool all_tracks_finished = std::all_of(
@@ -66,7 +66,7 @@ bool MixerCore::mix_it_groovy_style(float *output, ma_uint32 frame_count) {
     ma_uint32 offset_frames = 0;
     while (offset_frames < frame_count) {
         const ma_uint32 chunk_frames = std::min(max_chunk_frames, frame_count - offset_frames);
-        const std::size_t output_offset = static_cast<std::size_t>(offset_frames) * channels;
+        const std::size_t output_offset = to_sample_count(offset_frames, channels);
         const ma_uint64 chunk_start_frame = block_start_frame + offset_frames;
 
         for (TrackChannel *track : tracks) {
@@ -86,7 +86,7 @@ bool MixerCore::mix_it_groovy_style(float *output, ma_uint32 frame_count) {
             const float right_gain = pan < 0.0f ? 1.0f + pan : 1.0f;
             std::size_t frame = 0;
             for (; frame < chunk_frames; ++frame) {
-                const std::size_t sample_offset = frame * channels;
+                const std::size_t sample_offset = to_sample_count(frame, channels);
                 output[output_offset + sample_offset] += track_buffer[sample_offset] * volume * left_gain;
                 if (channels > 1) {
                     output[output_offset + sample_offset + 1] +=

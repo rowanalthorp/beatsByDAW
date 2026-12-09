@@ -10,6 +10,7 @@ class AudioDevice {
 public:
     static constexpr ma_uint32 sample_rate = 48000;
     static constexpr ma_uint32 output_channels = 2;
+    static constexpr ma_uint32 max_chunk_frames = 1024;
 
     AudioDevice();
     ~AudioDevice();
