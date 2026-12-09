@@ -128,7 +128,8 @@ void AudioClip::mix_frames(
         frames_read = read_frames(scratch, frames_to_read);
     }
 
-    const std::size_t output_offset = to_sample_count(overlap_start_frame-block_end_frame,channels);
+    const std::size_t output_offset =
+        to_sample_count(overlap_start_frame - block_start_frame, channels);
     ma_uint64 frame = 0;
     for (; frame < frames_read; ++frame) {
         const ma_uint64 clip_frame = source_frame + frame;
@@ -144,7 +145,7 @@ void AudioClip::mix_frames(
         }
         ma_uint32 channel = 0;
         for (; channel < channels; ++channel) {
-            const std::size_t sample = to_sample_count(frame, channels);
+            const std::size_t sample = to_sample_count(frame, channels) + channel;
             output[output_offset + sample] += scratch[sample] * gain;
         }
     }

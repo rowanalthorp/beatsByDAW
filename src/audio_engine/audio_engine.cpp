@@ -2,7 +2,6 @@
 #include <godot_cpp/core/class_db.hpp>
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 using namespace godot;
 
@@ -55,6 +54,7 @@ void AudioEngine::_bind_methods() {
     );
     ClassDB::bind_method(D_METHOD("set_track_volume", "track_id", "volume"), &AudioEngine::set_track_volume);
     ClassDB::bind_method(D_METHOD("set_track_pan", "track_id", "pan"), &AudioEngine::set_track_pan);
+    ClassDB::bind_method(D_METHOD("set_track_echo", "track_id", "enabled", "time", "feedback", "mix"), &AudioEngine::set_track_echo);
     ClassDB::bind_method(D_METHOD("set_master_volume", "volume"), &AudioEngine::set_master_volume);
     ClassDB::bind_method(D_METHOD("export_wav", "path", "duration_seconds"), &AudioEngine::export_wav);
     ClassDB::bind_method(D_METHOD("start_audio_sources"), &AudioEngine::start_audio_sources);
@@ -105,7 +105,7 @@ bool AudioEngine::seek_audio(double timeline_seconds) {
         }
     );
     ma_uint64 frame{0};
-    if (!has_clips || !seconds_to_frames(timeline_seconds, AudioDevice::sample_rate, frame)) return;
+    if (!has_clips || !seconds_to_frames(timeline_seconds, AudioDevice::sample_rate, frame)) return false;
 
     return audio_device.seek_to_frame(frame);
 }
@@ -151,7 +151,7 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
     if (!seconds_to_frames(timeline_start_seconds, AudioDevice::sample_rate, start_frame) ||
         !seconds_to_frames(source_offset_seconds, AudioDevice::sample_rate, source_offset_frame) ||
         !seconds_to_frames(fade_in_seconds, AudioDevice::sample_rate, fade_in_frame) ||
-        !seconds_to_frames(fade_out_seconds, AudioDevice::sample_rate, fade_in_frame)) return nullptr;
+        !seconds_to_frames(fade_out_seconds, AudioDevice::sample_rate, fade_out_frame)) return nullptr;
 
     const bool play_to_end_of_source = duration_seconds == -1.0;
     if (reversed && play_to_end_of_source) return nullptr;
