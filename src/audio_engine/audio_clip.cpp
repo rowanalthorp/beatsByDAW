@@ -56,15 +56,15 @@ bool AudioClip::prepare_transform(ma_uint32 channels) {
 
     prepared_samples.resize(to_sample_count(duration_frames, channels));
     ma_uint64 frames_read = decoder->read_frames(prepared_samples.data(), duration_frames);
-    prepared_samples.resize(to_sample_count(frames_read, channels)));
+    prepared_samples.resize(to_sample_count(frames_read, channels));
 
     if (reversed) {
         for (ma_uint64 frame = 0; frame < frames_read / 2; ++frame) {
             const ma_uint64 opposite_frame = frames_read - frame - 1;
             for (ma_uint32 channel = 0; channel < channels; ++channel) {
                 std::swap(
-                    reversed_samples[to_sample_count(frame, channels) + channel],
-                    reversed_samples[to_sample_count(opposite_frame, channels) + channel]
+                    prepared_samples[to_sample_count(frame, channels) + channel],
+                    prepared_samples[to_sample_count(opposite_frame, channels) + channel]
                 );
             }
         }
@@ -79,7 +79,7 @@ bool AudioClip::prepare_transform(ma_uint32 channels) {
             std::vector<float> mono(static_cast<std::size_t>(frames_read));
             for (ma_uint64 frame = 0; frame < frames_read; ++frame) {
                 mono[static_cast<std::size_t>(frame)] =
-                    prepared_samples[to_sample_count(frames, channels) + channel];
+                    prepared_samples[to_sample_count(frame, channels) + channel];
             }
             stretched_channels[channel] = wsola_stretch(mono, stretch);
             stretched_frames = std::max<ma_uint64>(

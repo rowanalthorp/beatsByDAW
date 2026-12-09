@@ -146,8 +146,11 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
     double duration_seconds,
     bool reversed,
     double fade_in_seconds,
-    double fade_out_seconds
-) { 
+    double fade_out_seconds,
+    double stretch
+) {
+    if (!std::isfinite(stretch) || stretch <= 0.0 ||
+        (stretch != 1.0 && duration_seconds == -1.0)) return nullptr;
     ma_uint64 start_frame{0};
     ma_uint64 source_offset_frame{0};
     ma_uint64 fade_in_frame{0};
@@ -179,8 +182,8 @@ std::unique_ptr<AudioClip> AudioEngine::create_audio_clip(
         source_offset_frame,
         duration_frames,
         reversed,
-        static_cast<ma_uint64>(std::min(fade_in_frame, static_cast<long double>(clip_duration_frames))),
-        static_cast<ma_uint64>(std::min(fade_out_frame, static_cast<long double>(clip_duration_frames))),
+        std::min(fade_in_frame, duration_frames),
+        std::min(fade_out_frame, duration_frames),
         stretch
     );
     if (clip->needs_prepare() && !clip->prepare_transform(AudioDevice::output_channels)) return nullptr;
