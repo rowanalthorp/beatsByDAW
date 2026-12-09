@@ -87,8 +87,17 @@ func _mix() -> Array:
 			clips.append([clip, clip.start, clip.offset, clip.length, clip.get_fades(),
 					clip is AudioClipData and clip.reversed,
 					clip.stretch if clip is AudioClipData else 1.0])
-		mix.append([track.volume_db, track.pan, clips])
+		mix.append([track.volume_db, track.pan, clips, _echo_settings(track)])
 	return mix
+
+
+## the tracks Delay effect as the engine wants it: [on, time, feedback, mix], each setting 0 to 1.
+## off if the track doesnt have one turned on
+func _echo_settings(track: TrackData) -> Array:
+	for effect: EffectData in track.effects:
+		if effect.kind == "Delay" and effect.enabled:
+			return [true, effect.params["Time"], effect.params["Feedback"], effect.params["Mix"]]
+	return [false, 0.0, 0.0, 0.0]
 
 
 ## hands the engine the whole song as it is now and starts it from the playhead
@@ -129,6 +138,8 @@ func _load_song(mix: Array) -> bool:
 		# the engine takes volume as a plain multiplier (1 = unchanged), not dB
 		_engine.set_track_volume(track_id, db_to_linear(heard[0]))
 		_engine.set_track_pan(track_id, heard[1])
+		var echo: Array = heard[3]
+		_engine.set_track_echo(track_id, echo[0], echo[1], echo[2], echo[3])
 		for part: Array in heard[2]:
 			var clip: ClipData = part[0]
 			var path := _sound_file(clip)
