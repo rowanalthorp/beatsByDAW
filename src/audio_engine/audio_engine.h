@@ -40,7 +40,8 @@ namespace godot {
                 double duration_seconds = -1.0,
                 bool reversed = false,
                 double fade_in_seconds = 0.0,
-                double fade_out_seconds = 0.0
+                double fade_out_seconds = 0.0,
+                double stretch = 1.0
             ); // Note: if duration_seconds is -1, it will play to the end of the source file.
             bool add_audio_clip_to_track(
                 int track_id,
@@ -50,7 +51,8 @@ namespace godot {
                 double duration_seconds = -1.0,
                 bool reversed = false,
                 double fade_in_seconds = 0.0,
-                double fade_out_seconds = 0.0
+                double fade_out_seconds = 0.0,
+                double stretch = 1.0
             );
             bool set_track_volume(int track_id, float volume);
             bool set_track_pan(int track_id, float pan);
@@ -67,7 +69,8 @@ namespace godot {
                 double duration_seconds,
                 bool reversed,
                 double fade_in_seconds,
-                double fade_out_seconds
+                double fade_out_seconds,
+                double stretch
             );
             TrackChannel *find_track(int track_id) const;
     };

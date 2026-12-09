@@ -1,5 +1,7 @@
 #include "audio_clip.h"
 
+#include "time_stretch.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstring>
@@ -13,14 +15,16 @@ AudioClip::AudioClip(
     ma_uint64 p_duration_frames,
     bool p_reversed,
     ma_uint64 p_fade_in_frames,
-    ma_uint64 p_fade_out_frames
+    ma_uint64 p_fade_out_frames,
+    double p_stretch
 ) : decoder(std::move(p_decoder)),
       timeline_start_frame(p_timeline_start_frame),
       source_offset_frame(p_source_offset_frame),
       duration_frames(p_duration_frames),
       reversed(p_reversed),
       fade_in_frames(p_fade_in_frames),
-      fade_out_frames(p_fade_out_frames) {}
+      fade_out_frames(p_fade_out_frames),
+      stretch(p_stretch) {}
 
 AudioClip::~AudioClip() {}
 
@@ -43,24 +47,53 @@ ma_uint64 AudioClip::read_frames(void *buffer, ma_uint64 frame_count) {
     return frames_read;
 }
 
-bool AudioClip::prepare_reverse(ma_uint32 channels) {
-    if (!reversed || channels == 0 ||
-        duration_frames > reversed_samples.max_size() / channels ||
+bool AudioClip::prepare_transform(ma_uint32 channels) {
+    if (!needs_prepare() || channels == 0 ||
+        duration_frames > prepared_samples.max_size() / channels ||
         !decoder->seek_to_frame(source_offset_frame)) {
         return false;
     }
 
-    reversed_samples.resize(to_sample_count(duration_frames, channels));
-    const ma_uint64 frames_read = decoder->read_frames(reversed_samples.data(), duration_frames);
-    reversed_samples.resize(to_sample_count(frames_read, channels));
-    for (ma_uint64 frame = 0; frame < frames_read / 2; ++frame) {
-        const ma_uint64 opposite_frame = frames_read - frame - 1;
+    prepared_samples.resize(to_sample_count(duration_frames, channels));
+    ma_uint64 frames_read = decoder->read_frames(prepared_samples.data(), duration_frames);
+    prepared_samples.resize(to_sample_count(frames_read, channels)));
+
+    if (reversed) {
+        for (ma_uint64 frame = 0; frame < frames_read / 2; ++frame) {
+            const ma_uint64 opposite_frame = frames_read - frame - 1;
+            for (ma_uint32 channel = 0; channel < channels; ++channel) {
+                std::swap(
+                    reversed_samples[to_sample_count(frame, channels) + channel],
+                    reversed_samples[to_sample_count(opposite_frame, channels) + channel]
+                );
+            }
+        }
+    }
+
+    if (stretch != 1.0) {
+        // wsola per Verhelst & Roelands [19]. its mono so we de-interleave and
+        // stretch each channel on its own
+        std::vector<std::vector<float>> stretched_channels(channels);
+        ma_uint64 stretched_frames = 0;
         for (ma_uint32 channel = 0; channel < channels; ++channel) {
-            std::swap(
-                reversed_samples[to_sample_count(frame, channels) + channel],
-                reversed_samples[to_sample_count(opposite_frame, channels) + channel]
+            std::vector<float> mono(static_cast<std::size_t>(frames_read));
+            for (ma_uint64 frame = 0; frame < frames_read; ++frame) {
+                mono[static_cast<std::size_t>(frame)] =
+                    prepared_samples[to_sample_count(frames, channels) + channel];
+            }
+            stretched_channels[channel] = wsola_stretch(mono, stretch);
+            stretched_frames = std::max<ma_uint64>(
+                stretched_frames, stretched_channels[channel].size()
             );
         }
+        prepared_samples.assign(to_sample_count(stretched_frames, channels), 0.0f);
+        for (ma_uint32 channel = 0; channel < channels; ++channel) {
+            const std::vector<float> &mono = stretched_channels[channel];
+            for (std::size_t frame = 0; frame < mono.size(); ++frame) {
+                prepared_samples[frame * channels + channel] = mono[frame];
+            }
+        }
+        frames_read = stretched_frames;
     }
 
     if (frames_read == 0) return false;
@@ -70,7 +103,7 @@ bool AudioClip::prepare_reverse(ma_uint32 channels) {
     return true;
 }
 
-ma_uint64 AudioClip::read_reversed_frames(
+ma_uint64 AudioClip::read_prepared_frames(
     float *buffer,
     ma_uint64 source_frame,
     ma_uint64 frame_count,
@@ -79,7 +112,7 @@ ma_uint64 AudioClip::read_reversed_frames(
     const ma_uint64 frames_read = std::min(frame_count, duration_frames - source_frame);
     const std::size_t sample_count = to_sample_count(frames_read, channels);
     const std::size_t sample_offset = to_sample_count(source_frame, channels);
-    std::memcpy(buffer, reversed_samples.data() + sample_offset, sample_count * sizeof(float));
+    std::memcpy(buffer, prepared_samples.data() + sample_offset, sample_count * sizeof(float));
 
     position_frames = source_frame + frames_read;
     if (frames_read < frame_count ||
@@ -119,8 +152,8 @@ void AudioClip::mix_frames(
     if (frames_to_read == 0) return;
 
     ma_uint64 frames_read = 0;
-    if (reversed) {
-        frames_read = read_reversed_frames(scratch, source_frame, frames_to_read, channels);
+    if (needs_prepare()) {
+        frames_read = read_prepared_frames(scratch, source_frame, frames_to_read, channels);
     } else {
         if (position_frames != source_frame &&
             !seek_to_timeline_frame(overlap_start_frame)) {
@@ -165,7 +198,7 @@ bool AudioClip::seek_to_timeline_frame(ma_uint64 timeline_frame) {
         return true;
     }
 
-    if (reversed) {
+    if (needs_prepare()) {
         position_frames = frame_index;
         finished = false;
         return true;

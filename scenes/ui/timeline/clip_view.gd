@@ -155,10 +155,12 @@ func _draw_waveform() -> void:
 	var half_height := middle - WAVEFORM_TOP
 	var lines := PackedVector2Array() # top and bottom of each bar
 	for x in range(first_x, last_x):
-		# where this column starts in the file. offset skips what a left trim hid
-		var file_time := clip.offset + x / pps
+		# where this column starts in the file. offset skips what a left trim hid, and
+		# a stretched clip only consumes length / stretch of the file so clip time maps
+		# back through the ratio
+		var file_time := clip.offset + x / (pps * audio_clip.stretch)
 		if audio_clip.reversed:
-			file_time = clip.offset + clip.length - (x + 1) / pps # backwards, the left edge is the end
+			file_time = clip.offset + clip.length / audio_clip.stretch - (x + 1) / (pps * audio_clip.stretch) # backwards, the left edge is the end
 		var first_block := maxi(int(file_time * blocks_per_second), 0)
 		if first_block >= peaks.size():
 			continue # past the end of the file

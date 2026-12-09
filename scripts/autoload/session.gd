@@ -219,6 +219,17 @@ func reverse_selected() -> void:
 	save_undo_step("Reverse Clip", before)
 
 
+## how much of the file the selected audio clip spreads over its timeline length.
+## 2.0 plays half the span slowed down, 0.5 plays double the span sped up
+func set_stretch_selected(value: float) -> void:
+	var clip := selected_clip as AudioClipData
+	if clip == null:
+		return # only audio clips, instrument clips have notes instead
+	var before := snapshot()
+	clip.stretch = value
+	save_undo_step("Stretch Clip", before)
+
+
 ## keeps a copy of the selected clip for paste. a copy and not the clip itself, so changing or
 ## deleting the original afterwards doesnt change what gets pasted
 func copy_selected() -> void:
@@ -394,6 +405,7 @@ func _clip_snapshot(clip: ClipData) -> Dictionary:
 		values.notes = (clip as NoteClipData).notes.duplicate(true) # true = deep copy
 	if clip is AudioClipData:
 		values.reversed = (clip as AudioClipData).reversed
+		values.stretch = (clip as AudioClipData).stretch
 	return values
 
 
@@ -453,6 +465,8 @@ func _restore_clip(clip: ClipData, values: Dictionary) -> void:
 	clip.fade_out = values.fade_out
 	if values.has("reversed"):
 		(clip as AudioClipData).reversed = values.reversed
+	if values.has("stretch"):
+		(clip as AudioClipData).stretch = values.stretch
 	if values.has("notes"):
 		var note_clip := clip as NoteClipData
 		# assign so the piano roll keeps the same array, copied so later edits dont touch the saved notes

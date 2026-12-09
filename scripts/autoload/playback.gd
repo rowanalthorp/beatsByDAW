@@ -84,7 +84,9 @@ func _mix() -> Array:
 			continue # tracks that can't be heard just don't get handed to the engine
 		var clips: Array = []
 		for clip: ClipData in track.clips:
-			clips.append([clip, clip.start, clip.offset, clip.length, clip.get_fades(), clip is AudioClipData and clip.reversed])
+			clips.append([clip, clip.start, clip.offset, clip.length, clip.get_fades(),
+					clip is AudioClipData and clip.reversed,
+					clip.stretch if clip is AudioClipData else 1.0])
 		mix.append([track.volume_db, track.pan, clips])
 	return mix
 
@@ -134,10 +136,13 @@ func _load_song(mix: Array) -> bool:
 				continue
 			var fades := clip.get_fades()
 			var reversed: bool = part[5]
+			var stretch: float = part[6]
 			# always passing the length (never the engine's -1 "to the end of the file") keeps it to the
-			# part of the file the clip shows, same as offset does at the front
+			# part of the file the clip shows, same as offset does at the front. a stretched clip still
+			# occupies clip.length on the timeline, so it consumes clip.length / stretch of the source
 			if _engine.add_audio_clip_to_track(
-					track_id, path, clip.start, clip.offset, clip.length, reversed, fades.x, fades.y):
+					track_id, path, clip.start, clip.offset,
+					clip.length / stretch, reversed, fades.x, fades.y, stretch):
 				_clips_added += 1
 			else:
 				all_loaded = false

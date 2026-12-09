@@ -14,13 +14,15 @@ class AudioClip {
             ma_uint64 duration_frames,
             bool reversed,
             ma_uint64 fade_in_frames,
-            ma_uint64 fade_out_frames
+            ma_uint64 fade_out_frames,
+            double stretch = 1.0
         );
         ~AudioClip();
         ma_uint64 get_timeline_start_frame() const { return timeline_start_frame; }
         ma_uint64 get_duration_frames() const { return duration_frames; }
         ma_uint64 read_frames(void *buffer, ma_uint64 frame_count);
-        bool prepare_reverse(ma_uint32 channels);
+        bool needs_prepare() const { return reversed || stretch != 1.0; }
+        bool prepare_transform(ma_uint32 channels);
         void mix_frames(
             float *output,
             float *scratch,
@@ -40,11 +42,12 @@ class AudioClip {
         bool reversed;
         ma_uint64 fade_in_frames;
         ma_uint64 fade_out_frames;
+        double stretch;
         ma_uint64 position_frames = 0;
         bool finished = false;
-        std::vector<float> reversed_samples;
+        std::vector<float> prepared_samples;
 
-        ma_uint64 read_reversed_frames(
+        ma_uint64 read_prepared_frames(
             float *buffer,
             ma_uint64 source_frame,
             ma_uint64 frame_count,
