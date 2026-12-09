@@ -23,6 +23,7 @@ sources = [
     "src/audio_engine/audio_decoder.cpp",
     "src/audio_engine/mixer_core.cpp",
     "src/audio_engine/track_channel.cpp",
+    "src/audio_engine/time_stretch.cpp",
     "src/instrument/piano_renderer.cpp",
     "src/instrument/guitar_renderer.cpp",
     "src/instrument/drum_renderer.cpp",

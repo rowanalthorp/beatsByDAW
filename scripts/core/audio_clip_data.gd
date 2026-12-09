@@ -11,6 +11,13 @@ extends ClipData
 		reversed = value
 		emit_changed()
 
+## time stretch: 2.0 plays length/2 of the file over the clip's whole length (slower), 0.5
+## plays length*2 (faster). pitch stays put thanks to the wsola prep in the engine
+@export var stretch: float = 1.0:
+	set(value):
+		stretch = maxf(value, 0.05)
+		emit_changed()
+
 # sounds already loaded, by file path. split, copy/paste and duplicate all make new clips that point
 # at the same file, so they share one loaded copy instead of each loading the whole file again
 static var _loaded_streams: Dictionary[String, AudioStream] = {}
