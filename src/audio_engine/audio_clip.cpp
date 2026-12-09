@@ -63,6 +63,7 @@ bool AudioClip::prepare_reverse(ma_uint32 channels) {
         }
     }
 
+    if (frames_read == 0) return false;
     duration_frames = frames_read;
     fade_in_frames = std::min(fade_in_frames, duration_frames);
     fade_out_frames = std::min(fade_out_frames, duration_frames);
