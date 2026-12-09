@@ -170,7 +170,7 @@ func _sound_file(clip: ClipData) -> String:
 	if clip is NoteClipData:
 		clip.get_stream()
 		return clip.wav_path
-	return "" # plain clips like the demo ones have no sound behind them
+	return "" # plain clips have no sound behind them
 
 
 func _stop_engine() -> void:

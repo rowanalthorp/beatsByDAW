@@ -76,6 +76,6 @@ func get_fades() -> Vector2:
 
 
 ## the sound this clip plays, from its start (offset picks where in it playback begins).
-## plain clips like the demo ones have nothing behind them, so null. audio and note clips override this
+## plain clips have nothing behind them, so null. audio and note clips override this
 func get_stream() -> AudioStream:
 	return null

@@ -41,7 +41,7 @@ func _ready() -> void:
 	%View.id_pressed.connect(_on_view_menu_id_pressed)
 	%Tracks.id_pressed.connect(_on_add_track_id_pressed)
 
-	Session.open_project(DemoProject.create())
+	Session.open_project(ProjectData.new())
 	_update_edit_menu() # greyed out to start with, nothing to undo yet
 
 
