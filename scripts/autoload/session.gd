@@ -128,7 +128,8 @@ func zoom_out() -> void:
 	pixels_per_second /= ZOOM_STEP
 
 
-## zoom so the whole song fits on screen, and scroll back to the start
+## zoom so the whole song fits on screen, and scroll back to the start.
+## pixels_per_second = lane width * 0.95 / song length, so the song takes up 95% of the lanes
 func zoom_to_fit() -> void:
 	var length := project.get_length()
 	if length <= 0.0 or lane_width <= 0.0:
@@ -174,7 +175,8 @@ func report_clip_moved(clip: ClipData, before: Dictionary, action_name: String) 
 #region Clip editing
 
 ## rounds a time (seconds) to the nearest beat if snap is on, otherwise gives it back untouched.
-## one beat is 60 / bpm seconds, snappedf rounds to the nearest multiple of that
+## one beat is 60 / bpm seconds, and snappedf rounds to the nearest multiple of that.
+## at 120 BPM a beat is 0.5s, so 1.3s lands on 1.5s
 func snap(seconds: float) -> float:
 	if not snap_to_beat:
 		return seconds
@@ -253,8 +255,10 @@ func cut_selected() -> void:
 	delete_selected("Cut Clip")
 
 
-## puts a copy of the clipboard at the playhead, on the selected track
-## (or the track it was copied from if no track has been picked yet)
+## puts a copy of the clipboard at the playhead, on the selected track (or the track it was copied
+## from if no track has been picked yet). skips it if the track is gone or the wrong kind (note clips
+## only go on instrument tracks, audio clips only on audio ones). the pasted clip wins over anything
+## under it (clear_under), and the whole thing is one undo step
 func paste() -> void:
 	if _clipboard == null:
 		return
@@ -275,7 +279,8 @@ func paste() -> void:
 	save_undo_step("Paste Clip", before)
 
 
-## a copy of the selected clip placed right after it, on the same track
+## a copy of the selected clip placed right after it (start = the originals end), on the same track.
+## same as paste after that: the copy wins over anything under it and its one undo step
 func duplicate_selected() -> void:
 	if selected_clip == null:
 		return
@@ -292,9 +297,12 @@ func duplicate_selected() -> void:
 	save_undo_step("Duplicate Clip", before)
 
 
-## makes "clip" win over any other clip its sitting on top of on the same track: the covered parts of
-## the others get cut away (trimmed, split around it, or deleted if fully covered). two clips stacked
-## on one track would both play at once
+## makes "clip" win over any other clip its sitting on top of on the same track, since two clips
+## stacked on one track would both play at once. each other clip it touches falls into one of 4 cases:
+##   fully covered -> deleted
+##   sticks out both sides -> split at the clips end, then the left part cut short
+##   sticks out on the left -> its end gets trimmed back
+##   sticks out on the right -> its start gets trimmed forward
 func clear_under(clip: ClipData) -> void:
 	var track := _track_of(clip)
 	if track == null:
@@ -316,7 +324,9 @@ func clear_under(clip: ClipData) -> void:
 
 
 ## puts an audio file on the timeline as a new clip at the playhead. it goes on the selected track if
-## that's an audio track, otherwise it gets a new audio track of its own
+## thats an audio track, otherwise it gets a new audio track of its own. making the track, adding the
+## clip and clearing under it all happen between one snapshot and save_undo_step, so undo removes
+## all of it in one go
 func import_audio(path: String) -> void:
 	var clip := AudioClipData.from_file(path)
 	if clip == null:
@@ -365,8 +375,10 @@ func redo() -> void:
 	history.redo()
 
 
-## copy of the song for undo: tempo, tracks with their settings, and where each clip sits. the tracks and
-## clips themselves arent copied, so undo puts the same ones back and the ui showing them stays hooked up
+## copy of the song for undo, as a dictionary: tempo, master volume, and for each track its name,
+## volume, pan, mute, solo, effects and every clips values (start, length, offset, fades...).
+## the tracks and clips themselves arent copied, only their values, so undo puts the same objects back
+## and the ui already showing them stays hooked up. every edit takes one before changing anything
 func snapshot() -> Dictionary:
 	var tracks: Array[Dictionary] = []
 	for track: TrackData in project.tracks:
@@ -386,7 +398,9 @@ func snapshot() -> Dictionary:
 	return {bpm = project.bpm, master_volume_db = project.master_volume_db, tracks = tracks}
 
 
-## saves one undo step from before to now, skipped if nothing changed. merge squashes a slider drag into one step
+## saves one undo step from before to now. takes a second snapshot (after) and skips it if nothing changed.
+## the step just remembers both: redo runs _restore(after), undo runs _restore(before), using godots
+## UndoRedo. commit_action(false) since the edit already happened. merge squashes a slider drag into one step
 func save_undo_step(action_name: String, before: Dictionary, merge: bool = false) -> void:
 	var after := snapshot()
 	if after == before:
@@ -418,7 +432,9 @@ func _clip_snapshot(clip: ClipData) -> Dictionary:
 	return values
 
 
-## puts the song back the way it was in a snapshot()
+## puts the song back the way it was in a snapshot(): tempo and master volume, then tracks that werent
+## there yet get removed and missing ones put back in their old spot, then each track and clip gets its
+## saved values back (_restore_track, _restore_clip). anything selected that no longer exists gets deselected
 func _restore(saved: Dictionary) -> void:
 	project.bpm = saved.bpm
 	project.master_volume_db = saved.master_volume_db
