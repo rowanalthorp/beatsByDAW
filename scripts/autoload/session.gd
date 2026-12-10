@@ -470,6 +470,7 @@ func _restore_clip(clip: ClipData, values: Dictionary) -> void:
 	clip.name = values.name
 	clip.start = values.start
 	clip.length = values.length
+	clip.offset = values.offset
 	clip.fade_in = values.fade_in
 	clip.fade_out = values.fade_out
 	if values.has("reversed"):
