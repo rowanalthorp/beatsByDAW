@@ -14,8 +14,10 @@ static var _waiting: Dictionary[String, Array] = {} # files still being looked a
 static var _tasks: Dictionary[String, int] = {} # files still being looked at -> their thread task
 
 
-## the clips tempo, or null if it isnt ready yet. first ask starts looking in the background and calls
-## on_ready when done
+## the clips tempo and onsets, or null if theyre not ready yet. the first ask for a file starts
+## TempoDetector.analyze (the c++) on a background thread and gives back null. when its done, _finish
+## saves the answer and calls on_ready, which is usually the clips redraw. after that its instant,
+## since answers are kept per file path (splits and copies of a clip share one)
 static func for_clip(clip: AudioClipData, on_ready: Callable) -> ClipTempo:
 	var path := clip.file_path
 	if path.is_empty():
@@ -36,7 +38,8 @@ static func for_clip(clip: AudioClipData, on_ready: Callable) -> ClipTempo:
 	return null
 
 
-## save it and tell the waiting clips
+## runs back on the main thread once the c++ is done (call_deferred), since only the main thread
+## should touch the ui. saves the answer for this file and tells every clip that was waiting on it
 static func _finish(path: String, found: Dictionary) -> void:
 	WorkerThreadPool.wait_for_task_completion(_tasks[path]) # already done, this just lets godot clean it up
 	_tasks.erase(path)

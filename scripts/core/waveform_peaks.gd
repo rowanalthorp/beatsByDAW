@@ -16,8 +16,9 @@ static var _waiting: Dictionary[String, Array] = {} # files still measuring -> w
 static var _tasks: Dictionary[String, int] = {} # files still measuring -> their thread task
 
 
-## the clips waveform, or null if it isnt ready yet. first ask starts measuring it in the background
-## and calls on_ready when done. split/copied clips share the same file so they share this too
+## the clips waveform, or null if it isnt ready yet. the first ask loads the sound and measures it on a
+## background thread, then calls on_ready (the clips redraw) when its done. measured once per file path,
+## so split and copied clips share it
 static func for_clip(clip: AudioClipData, on_ready: Callable) -> WaveformPeaks:
 	var path := clip.file_path
 	if path.is_empty():
@@ -38,7 +39,9 @@ static func for_clip(clip: AudioClipData, on_ready: Callable) -> WaveformPeaks:
 
 
 ## background thread. plays the sound into an array (not the speakers) 256 frames at a time and keeps
-## each blocks loudest sample. mix_audio does the decoding
+## each blocks loudest sample, the max absolute value per block from the kadenze notebook. then makes the
+## smaller levels: each one keeps the louder of every 2 blocks from the level before, so zoomed out
+## drawing can pick a level where one pixel is only 1 or 2 blocks. mix_audio does the decoding
 static func _measure(stream: AudioStream) -> WaveformPeaks:
 	if stream == null:
 		return null
@@ -73,7 +76,8 @@ static func _measure(stream: AudioStream) -> WaveformPeaks:
 	return waveform
 
 
-## save it and tell the waiting clips
+## runs back on the main thread once measuring is done (call_deferred). saves the waveform for this
+## file and tells every clip that was waiting on it
 static func _finish(path: String, waveform: WaveformPeaks) -> void:
 	WorkerThreadPool.wait_for_task_completion(_tasks[path]) # already done, this just lets godot clean it up
 	_tasks.erase(path)

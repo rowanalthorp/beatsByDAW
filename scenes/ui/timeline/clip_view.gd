@@ -20,6 +20,9 @@ var _grab_x := 0.0 # px from the thing being dragged (clips left edge for move, 
 var _before_drag: Dictionary # song at mouse down, so the whole drag is one undo step
 
 
+## mouse input on the clip. a click selects it, works out what part was grabbed (_mode_at: move, trim or
+## fade) and takes a snapshot for undo. letting go saves the whole drag as one undo step through
+## Session.report_clip_moved. a double click opens the clips editor (piano roll for instrument clips)
 func _gui_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion:
@@ -78,6 +81,8 @@ func _draw() -> void:
 				draw_rect(Rect2(spot - Vector2.ONE * FADE_HANDLE / 2.0, Vector2.ONE * FADE_HANDLE), Color.WHITE)
 
 
+## hooks the block up to its clip. it redraws or moves whenever the clip changes, the view zooms or
+## scrolls, the selection changes (outline), the window resizes or the tempo changes (notes are in beats)
 func setup(new_clip: ClipData) -> void:
 	clip = new_clip
 	clip.changed.connect(_refresh)  # redraw when start/length/name change
@@ -88,6 +93,8 @@ func setup(new_clip: ClipData) -> void:
 	_refresh()
 
 
+## updates the name text (plus "(reversed)" and the found BPM for audio clips) and puts the block where
+## the clip sits: left edge = (start - scroll) * pixels_per_second, width = length * pixels_per_second
 func _refresh() -> void:
 	%ClipName.text = clip.name
 	if clip is AudioClipData and clip.reversed:
@@ -103,6 +110,8 @@ func _refresh() -> void:
 	queue_redraw() # waveform changes when scrolling, zooming or trimming
 
 
+## hovering just changes the cursor so you can tell what a spot does. while dragging, turns the mouse x into
+## song time (snapped to the beat if snap is on) and moves the clip, trims an edge or sets a fade
 func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 	if _drag_mode == DragMode.NONE:
 		# just hovering. resize arrows over the edges so you can tell they trim, a hand over the fade handles
@@ -135,8 +144,10 @@ func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 	accept_event()
 
 
-## one bar per pixel column, as tall as the loudest sound in it. only draws columns on screen so
-## long clips zoomed in dont draw thousands of bars nobody sees
+## draws the waveform from WaveformPeaks: one bar per pixel column, as tall as the loudest sound in it.
+## picks the level where a pixel is only 1 or 2 blocks, then for each column on screen works out which part
+## of the file it covers (offset skips what a left trim hid, reversed clips read it backwards, stretched clips
+## spread it over more or fewer pixels). only draws columns on screen so long zoomed in clips stay fast
 func _draw_waveform() -> void:
 	var audio_clip := clip as AudioClipData
 	if audio_clip == null:
@@ -229,7 +240,8 @@ func _draw_fade(silent: Vector2, full: Vector2) -> void:
 	draw_colored_polygon([silent, Vector2(silent.x, full.y), full], Color(0.0, 0.0, 0.0, 0.35))
 	draw_line(silent, full, Color.WHITE, 1.5, true)
 
-## a faint line where each note or hit starts, when its turned on in the View menu
+## a faint line where each note or hit starts (from ClipTempo), when its turned on in the View menu.
+## onsets are seconds into the file, so they go through the same offset, reverse and stretch math as the waveform
 func _draw_onsets() -> void:
 	var audio_clip := clip as AudioClipData
 	if audio_clip == null or not Session.show_onsets:
