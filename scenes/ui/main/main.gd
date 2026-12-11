@@ -1,8 +1,8 @@
 extends Control
 
 enum FileMenuId { NEW, OPEN, SAVE, IMPORT_AUDIO, EXPORT }
-enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE, STRETCH }
-enum ViewMenuId { LIGHT_THEME, RULER_SECONDS }
+enum EditMenuId { UNDO, REDO, CUT, COPY, PASTE, REVERSE, STRETCH, USE_CLIP_TEMPO }
+enum ViewMenuId { LIGHT_THEME, RULER_SECONDS, SHOW_ONSETS }
 
 const MIN_WINDOW_SIZE := Vector2i(1024, 576)
 # StringName instead of String because actions are converted to StringNames anyways, and this is technically more efficient
@@ -41,7 +41,7 @@ func _ready() -> void:
 	%View.id_pressed.connect(_on_view_menu_id_pressed)
 	%Tracks.id_pressed.connect(_on_add_track_id_pressed)
 
-	Session.open_project(DemoProject.create())
+	Session.open_project(ProjectData.new())
 	_update_edit_menu() # greyed out to start with, nothing to undo yet
 
 
@@ -139,6 +139,8 @@ func _on_edit_menu_id_pressed(id: int) -> void:
 			Session.reverse_selected()
 		EditMenuId.STRETCH:
 			_show_stretch_dialog()
+		EditMenuId.USE_CLIP_TEMPO:
+			_use_clip_tempo()
 
 
 ## undo/redo say what they'll undo/redo, like "Undo Move Clip", and grey out when there's nothing to
@@ -165,6 +167,28 @@ func _on_view_menu_id_pressed(id: int) -> void:
 			_toggle_light_theme(checked)
 		ViewMenuId.RULER_SECONDS:
 			Session.show_seconds = checked
+		ViewMenuId.SHOW_ONSETS:
+			Session.show_onsets = checked
+
+
+## sets the song tempo to the one found in the selected audio clip (obj 5 PI2)
+func _use_clip_tempo() -> void:
+	var clip := Session.selected_clip as AudioClipData
+	if clip == null:
+		%ProjectBar.show_result("Select an audio clip first", false)
+		return
+	var tempo := ClipTempo.for_clip(clip, Callable()) # empty Callable since this only checks if its ready
+	if tempo == null:
+		%ProjectBar.show_result("Still finding the tempo", false)
+	elif tempo.bpm == 0.0:
+		%ProjectBar.show_result("Clip is too short to find a tempo", false)
+	else:
+		# same as typing it in the tempo box (project_bar.gd)
+		var before := Session.snapshot()
+		var bpm := tempo.bpm / clip.stretch # slowed down means fewer beats a minute
+		Session.project.bpm = bpm
+		Session.save_undo_step("Use Clip Tempo", before)
+		%ProjectBar.show_result("Tempo set to %s BPM" % bpm, true)
 
 
 # toggle between light and dark mode
@@ -243,7 +267,7 @@ func _on_import_requested() -> void:
 		_import_dialog = FileDialog.new()
 		_import_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
 		_import_dialog.access = FileDialog.ACCESS_FILESYSTEM # anywhere on the computer, not just inside the project
-		_import_dialog.filters = ["*.wav, *.mp3 ; Audio Files"]
+		_import_dialog.filters = ["*.wav ; Audio Files"]
 		_import_dialog.force_native = true # its own window, same as the piano roll
 		_import_dialog.file_selected.connect(Session.import_audio)
 		add_child(_import_dialog)

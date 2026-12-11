@@ -27,7 +27,8 @@ func _ready() -> void:
 	_on_position_changed(Transport.position)  # put the line at 0 on startup, not where it sits in the editor
 
 
-## rebuilds every row and listens to the new projects track signals
+## a different project got opened (new, open, load). stops listening to the old projects track signals,
+## starts listening to the new ones, and rebuilds every row from scratch
 func _on_project_changed(project: ProjectData) -> void:
 	# if a project is "loaded" then session is listening to THAT ProjectData signals.
 	# what we do here is stop listening to the "old" project, so we arent accidentally
@@ -48,6 +49,7 @@ func _on_project_changed(project: ProjectData) -> void:
 	_update_scrollbar() # new song, new length, so the scroll bar needs resizing
 
 
+## a new TrackRow for the track, put at the same spot in the list as the track is in the project
 func _on_track_added(track: TrackData, index: int) -> void:
 	var row := TRACK_ROW_SCENE.instantiate() as TrackRow
 	%TrackList.add_child(row)
@@ -55,6 +57,7 @@ func _on_track_added(track: TrackData, index: int) -> void:
 	row.setup(track)
 
 
+## finds the row showing this track and removes it
 func _on_track_removed(track: TrackData) -> void:
 	for row: TrackRow in %TrackList.get_children():
 		if row.track == track:
@@ -62,7 +65,8 @@ func _on_track_removed(track: TrackData) -> void:
 			return
 
 
-## slides the playhead line to the current time
+## slides the playhead line to the current time. same time to pixels math as the clips:
+## x = where the lanes start + (seconds - scroll) * pixels_per_second
 func _on_position_changed(seconds: float) -> void:
 	var x := _lane_start + (seconds - Session.scroll_seconds) * Session.pixels_per_second
 	# center the 2px line on the time (1px each side), same as the ruler's lines,
@@ -73,7 +77,8 @@ func _on_position_changed(seconds: float) -> void:
 	%Playhead.visible = x >= _lane_start
 
 
-## clicking the ruler jumps the clock there
+## clicking the ruler jumps the clock there. the reverse of the playhead math:
+## seconds = scroll + click x / pixels_per_second
 func _on_ruler_gui_input(event: InputEvent) -> void:
 	var click := event as InputEventMouseButton
 	if click and click.pressed and click.button_index == MOUSE_BUTTON_LEFT:
@@ -93,8 +98,9 @@ func _on_scroll_changed(value: float) -> void:
 	Session.scroll_seconds = value
 
 
-## sizes the scroll bar to the song: the whole bar is the song (plus padding),
-## the draggable part (page) is how much of it fits on screen right now
+## sizes the scroll bar to the song: the whole bar is the song (plus 10s of padding), and the
+## draggable part (page) is how many seconds fit on screen right now (lane width / pixels_per_second).
+## also tells Session the lane width so zoom to fit knows how much room there is
 func _update_scrollbar() -> void:
 	Session.lane_width = %Ruler.size.x # the ruler is exactly as wide as the visible lanes
 	# typed float, not := because %Ruler is just a Node to the type checker so .size cant be inferred

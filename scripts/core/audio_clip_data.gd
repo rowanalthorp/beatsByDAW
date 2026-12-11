@@ -1,6 +1,6 @@
 class_name AudioClipData
 extends ClipData
-## a clip on an audio track that plays (part of) an audio file from the computer: wav or mp3.
+## a clip on an audio track that plays (part of) an audio file from the computer: wav.
 ## only the file's path gets saved with the clip, the sound itself is loaded from that path when needed
 
 ## full path to the audio file, like C:/Users/me/Music/kick.wav
@@ -38,7 +38,13 @@ static func from_file(path: String) -> AudioClipData:
 ## backwards, the left edge is where the clips part of the file ends, so trimming it leaves offset alone
 func trim_start_to(new_start: float, min_length: float = 0.01) -> void:
 	if not reversed:
-		super(new_start, min_length)
+		# same as ClipData, except offset is in seconds of the file, so a stretched clip moves it slower
+		# or faster than the edge moves
+		new_start = clampf(new_start, maxf(start - offset * stretch, 0.0), end - min_length)
+		var moved := new_start - start
+		offset += moved / stretch
+		length -= moved
+		start = new_start
 		return
 	var old_end := end
 	start = clampf(new_start, 0.0, old_end - min_length)
@@ -51,8 +57,8 @@ func trim_end_to(new_end: float, min_length: float = 0.01) -> void:
 	if not reversed:
 		super(new_end, min_length)
 		return
-	new_end = clampf(new_end, start + min_length, end + offset)
-	offset += end - new_end
+	new_end = clampf(new_end, start + min_length, end + offset * stretch)
+	offset += (end - new_end) / stretch
 	length = new_end - start
 
 
@@ -70,8 +76,6 @@ static func _load_stream(path: String) -> AudioStream:
 	match path.get_extension().to_lower():
 		"wav":
 			stream = AudioStreamWAV.load_from_file(path)
-		"mp3":
-			stream = AudioStreamMP3.load_from_file(path)
 	if stream == null:
 		push_error("couldnt load audio file: " + path)
 		return null

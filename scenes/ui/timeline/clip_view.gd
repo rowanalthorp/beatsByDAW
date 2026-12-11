@@ -20,6 +20,9 @@ var _grab_x := 0.0 # px from the thing being dragged (clips left edge for move, 
 var _before_drag: Dictionary # song at mouse down, so the whole drag is one undo step
 
 
+## mouse input on the clip. a click selects it, works out what part was grabbed (_mode_at: move, trim or
+## fade) and takes a snapshot for undo. letting go saves the whole drag as one undo step through
+## Session.report_clip_moved. a double click opens the clips editor (piano roll for instrument clips)
 func _gui_input(event: InputEvent) -> void:
 	var motion := event as InputEventMouseMotion
 	if motion:
@@ -65,6 +68,7 @@ func _draw() -> void:
 	_draw_waveform() # first so the outline goes on top of it
 	_draw_notes()
 	_draw_fades()
+	_draw_onsets()
 	if Session.selected_clip == clip:
 		var outline_colour := get_theme_color(&"font_color", &"Label")
 		# a dark outline (light mode) blends into the blue clip, so it needs to be thicker to look
@@ -77,6 +81,8 @@ func _draw() -> void:
 				draw_rect(Rect2(spot - Vector2.ONE * FADE_HANDLE / 2.0, Vector2.ONE * FADE_HANDLE), Color.WHITE)
 
 
+## hooks the block up to its clip. it redraws or moves whenever the clip changes, the view zooms or
+## scrolls, the selection changes (outline), the window resizes or the tempo changes (notes are in beats)
 func setup(new_clip: ClipData) -> void:
 	clip = new_clip
 	clip.changed.connect(_refresh)  # redraw when start/length/name change
@@ -87,10 +93,16 @@ func setup(new_clip: ClipData) -> void:
 	_refresh()
 
 
+## updates the name text (plus "(reversed)" and the found BPM for audio clips) and puts the block where
+## the clip sits: left edge = (start - scroll) * pixels_per_second, width = length * pixels_per_second
 func _refresh() -> void:
 	%ClipName.text = clip.name
 	if clip is AudioClipData and clip.reversed:
 		%ClipName.text += " (reversed)"
+	if clip is AudioClipData:
+		var tempo := ClipTempo.for_clip(clip, _refresh) # null till its found, then this runs again
+		if tempo and tempo.bpm > 0.0:
+			%ClipName.text += " (%s BPM)" % (tempo.bpm / clip.stretch) # slowed down means fewer beats a minute
 	# Only touch the left/right edges. Top/bottom stay anchored 4 px inside the lane.
 	# minus the scroll so clips slide left as you scroll right
 	offset_left = (clip.start - Session.scroll_seconds) * Session.pixels_per_second
@@ -98,6 +110,8 @@ func _refresh() -> void:
 	queue_redraw() # waveform changes when scrolling, zooming or trimming
 
 
+## hovering just changes the cursor so you can tell what a spot does. while dragging, turns the mouse x into
+## song time (snapped to the beat if snap is on) and moves the clip, trims an edge or sets a fade
 func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 	if _drag_mode == DragMode.NONE:
 		# just hovering. resize arrows over the edges so you can tell they trim, a hand over the fade handles
@@ -130,8 +144,10 @@ func _on_mouse_moved(motion: InputEventMouseMotion) -> void:
 	accept_event()
 
 
-## one bar per pixel column, as tall as the loudest sound in it. only draws columns on screen so
-## long clips zoomed in dont draw thousands of bars nobody sees
+## draws the waveform from WaveformPeaks: one bar per pixel column, as tall as the loudest sound in it.
+## picks the level where a pixel is only 1 or 2 blocks, then for each column on screen works out which part
+## of the file it covers (offset skips what a left trim hid, reversed clips read it backwards, stretched clips
+## spread it over more or fewer pixels). only draws columns on screen so long zoomed in clips stay fast
 func _draw_waveform() -> void:
 	var audio_clip := clip as AudioClipData
 	if audio_clip == null:
@@ -139,7 +155,8 @@ func _draw_waveform() -> void:
 	var waveform := WaveformPeaks.for_clip(audio_clip, queue_redraw)
 	if waveform == null:
 		return # still measuring, it calls queue_redraw when done
-	var pps := Session.pixels_per_second
+	# pixels per second of the file. a stretched clip spreads each second of the file over more or less pixels
+	var pps := Session.pixels_per_second * audio_clip.stretch
 	# zoomed out, use a smaller level so a pixel is only 1 or 2 blocks
 	var level := 0
 	var blocks_per_second := waveform.blocks_per_second
@@ -155,12 +172,10 @@ func _draw_waveform() -> void:
 	var half_height := middle - WAVEFORM_TOP
 	var lines := PackedVector2Array() # top and bottom of each bar
 	for x in range(first_x, last_x):
-		# where this column starts in the file. offset skips what a left trim hid, and
-		# a stretched clip only consumes length / stretch of the file so clip time maps
-		# back through the ratio
-		var file_time := clip.offset + x / (pps * audio_clip.stretch)
+		# where this column starts in the file. offset skips what a left trim hid
+		var file_time := clip.offset + x / pps
 		if audio_clip.reversed:
-			file_time = clip.offset + clip.length / audio_clip.stretch - (x + 1) / (pps * audio_clip.stretch) # backwards, the left edge is the end
+			file_time = clip.offset + clip.length / audio_clip.stretch - (x + 1) / pps # backwards, the left edge is the end
 		var first_block := maxi(int(file_time * blocks_per_second), 0)
 		if first_block >= peaks.size():
 			continue # past the end of the file
@@ -224,6 +239,28 @@ func _draw_fades() -> void:
 func _draw_fade(silent: Vector2, full: Vector2) -> void:
 	draw_colored_polygon([silent, Vector2(silent.x, full.y), full], Color(0.0, 0.0, 0.0, 0.35))
 	draw_line(silent, full, Color.WHITE, 1.5, true)
+
+## a faint line where each note or hit starts (from ClipTempo), when its turned on in the View menu.
+## onsets are seconds into the file, so they go through the same offset, reverse and stretch math as the waveform
+func _draw_onsets() -> void:
+	var audio_clip := clip as AudioClipData
+	if audio_clip == null or not Session.show_onsets:
+		return
+	var tempo := ClipTempo.for_clip(audio_clip, queue_redraw)
+	if tempo == null:
+		return # still looking, it calls queue_redraw when done
+	var lines := PackedVector2Array() # top and bottom of each line
+	for onset: float in tempo.onsets:
+		# onsets are seconds into the file, same flip as the waveform for reversed clips
+		var seconds := onset - clip.offset
+		if audio_clip.reversed:
+			seconds = clip.offset + clip.length / audio_clip.stretch - onset
+		var x := seconds * Session.pixels_per_second * audio_clip.stretch # same pixels per second as the waveform
+		if x >= 0.0 and x <= size.x: # skips the ones a trim hid
+			lines.append(Vector2(x, WAVEFORM_TOP))
+			lines.append(Vector2(x, size.y - WAVEFORM_BOTTOM_GAP))
+	if not lines.is_empty():
+		draw_multiline(lines, Color(1.0, 1.0, 1.0, 0.35))
 
 
 ## tiny piano roll of the notes, like fl studio. lowest note at the bottom, highest at the top

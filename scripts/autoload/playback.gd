@@ -33,7 +33,8 @@ func _ready() -> void:
 
 ## checks every frame if the song changed since the engine got it. comparing against a snapshot
 ## catches every kind of edit (move, trim, split, delete, mute, solo, volume, tempo) without
-## needing a signal for each one
+## needing a signal for each one. a change only rebuilds once its stayed the same for
+## rebuild_delay_msec, so dragging a clip doesnt rebuild the engine every frame
 func _process(_delta: float) -> void:
 	if not Transport.playing:
 		return
@@ -71,10 +72,14 @@ func _on_seeked(_seconds: float) -> void:
 		_rebuild()
 
 
-## everything about the song the engine cares about: the tempo (instrument clips are rendered at it), master
-## volume, then for each track that can be heard its volume, pan and clips with where they sit. no files get
-## loaded or rendered here since it runs every frame. clips are compared as objects, so the
-## start/offset/length/fades/reversed next to each one are what catches a clip being moved, trimmed, faded or reversed
+## a snapshot of everything about the song the engine cares about. _process makes one every frame and
+## compares it with the last one the engine got, so no files get loaded or rendered here.
+## layout: [bpm, master volume, then one entry per track that can be heard]
+##   track: [volume_db, pan, clips, echo settings]
+##   clip:  [clip, start, offset, length, fades, reversed, stretch]
+## bpm is in there since instrument clips get rendered at it. the clip object only says which clip it is
+## (objects compare as the same object, not by their values), so the numbers next to it are what catch a
+## clip being moved, trimmed, faded, reversed or stretched
 func _mix() -> Array:
 	# solo on any track means only the soloed tracks get heard
 	var any_solo := Session.project.tracks.any(func(track: TrackData) -> bool: return track.solo)
@@ -87,11 +92,23 @@ func _mix() -> Array:
 			clips.append([clip, clip.start, clip.offset, clip.length, clip.get_fades(),
 					clip is AudioClipData and clip.reversed,
 					clip.stretch if clip is AudioClipData else 1.0])
-		mix.append([track.volume_db, track.pan, clips])
+		mix.append([track.volume_db, track.pan, clips, _echo_settings(track)])
 	return mix
 
 
-## hands the engine the whole song as it is now and starts it from the playhead
+## the tracks Delay effect from the effects sidebar, in the shape rowans set_track_echo wants:
+## [on, time, feedback, mix], each setting 0 to 1. the first Delay thats turned on is the one used,
+## and its [false, 0, 0, 0] (off) if the track doesnt have one
+func _echo_settings(track: TrackData) -> Array:
+	for effect: EffectData in track.effects:
+		if effect.kind == "Delay" and effect.enabled:
+			return [true, effect.params["Time"], effect.params["Feedback"], effect.params["Mix"]]
+	return [false, 0.0, 0.0, 0.0]
+
+
+## throws away the engines copy of the song, hands it the song as it is now and starts it from the playhead.
+## runs when play is pressed, after a jump, and from _process once an edit has settled.
+## _built_from keeps what was handed over, so _process can tell when the song changes again
 func _rebuild() -> void:
 	_stop_engine() # first, so no file is still open in the engine when an instrument clip renders over it
 	_built_from = _mix()
@@ -119,7 +136,10 @@ func export_wav(path: String) -> bool:
 	return worked
 
 
-## gives the engine all the tracks and clips in a _mix(). false if any clip couldnt be loaded
+## gives the engine everything in a _mix(): the master volume, then for each track a new engine track with
+## its volume, pan and echo, then each clip with its file, where it starts, how far into the file, how
+## long, its fades, reversed and stretch. shared by _rebuild and export_wav.
+## false if any clip couldnt be loaded
 func _load_song(mix: Array) -> bool:
 	_clips_added = 0
 	var all_loaded := true
@@ -129,6 +149,8 @@ func _load_song(mix: Array) -> bool:
 		# the engine takes volume as a plain multiplier (1 = unchanged), not dB
 		_engine.set_track_volume(track_id, db_to_linear(heard[0]))
 		_engine.set_track_pan(track_id, heard[1])
+		var echo: Array = heard[3]
+		_engine.set_track_echo(track_id, echo[0], echo[1], echo[2], echo[3])
 		for part: Array in heard[2]:
 			var clip: ClipData = part[0]
 			var path := _sound_file(clip)
@@ -159,7 +181,7 @@ func _sound_file(clip: ClipData) -> String:
 	if clip is NoteClipData:
 		clip.get_stream()
 		return clip.wav_path
-	return "" # plain clips like the demo ones have no sound behind them
+	return "" # plain clips have no sound behind them
 
 
 func _stop_engine() -> void:
