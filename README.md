@@ -41,6 +41,35 @@ beatsByDAW will provide the core tools to put together a track from start to fin
 * Python with librosa (https://librosa.org) and mir_eval [16]: offline evaluation of the analysis and time-stretch objectives
 * FMP notebooks [17]: Python reference implementations used as baselines while writing the C++ versions
 
+## Running
+### Prerequisities
+
+* Godot 4.7.2
+* Python 3.8 or newer and SCons 4.0 or newer
+* A C++ compiler toolchain supported by SCons (for example, Visual Studio C++ Build Tools on Windows, GCC on Linux, or Xcode Command Line Tools on macOS)
+
+### Build and launch
+
+1. Install SCons if it is not already available:
+
+   ```sh
+   python -m pip install "scons>=4.0"
+   ```
+
+2. From the repository root, build the native GDExtension backend:
+
+   ```sh
+   scons --api-version=4.7
+   ```
+   SCons detects the current platform and builds the debug backend used by default when running the project from the editor.
+
+   NOTE: This might take a while.
+
+4. Open `project.godot` in Godot and run the proect with **Run**
+
+
+*NOTE:* Build the backend again after changing its C++ source. If the editor reports that `AudioEngine` is unavailable or playback is silent, check that the SCons build completed successfully and produced the platform-specific library in `bin/`.
+
 ## Datasets
 * Ballroom [14]: tempo and beat annotations, used to evaluate tempo estimation and beat tracking (Obj. 5)
 * MDB-stem-synth [15]: solo stems with exact f0 annotations, used to evaluate pitch detection and pitch correction (Obj. 5)
